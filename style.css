@@ -272,3 +272,25 @@ main{padding-top:22px;padding-bottom:28px}
 @media print{.trow{display:none!important}}
 /* popover stacking fix: keep the tab row (and its Settings bubble) above the chart */
 @media screen{.trow{position:relative;z-index:50}}
+
+/* ===== accounts & security ===== */
+#auth{display:none}.locked #auth{display:grid}.locked .app{display:none!important}
+#auth,.ov{position:fixed;inset:0;z-index:200;place-items:center;padding:20px}
+#auth{background:radial-gradient(circle at 15% 10%,color-mix(in srgb,var(--ac) 20%,var(--bg,#eef2f9)),var(--bg,#eef2f9) 60%)}
+.ov{display:grid;background:rgba(16,30,64,.45);backdrop-filter:blur(3px);animation:fin .2s both}
+.ac{width:min(400px,100%);max-height:calc(100vh - 40px);overflow:auto;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:18px;padding:28px;box-shadow:0 24px 60px rgba(16,30,64,.22);animation:pop .35s cubic-bezier(.2,.8,.2,1) both}
+.ac.dl{width:min(520px,100%)}.ac h2{margin:0 0 4px;font-size:20px;letter-spacing:-.3px}.ac .sub{margin:0 0 6px}
+.ac .brand{display:flex;align-items:center;gap:10px;margin:0 0 20px;padding:0;color:var(--tx)}.ac .brand b{color:var(--tx);font-size:18px}
+.ac .brand i{font-style:normal;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--ac);color:#fff}
+.ac label{display:block;font-size:12px;font-weight:650;color:var(--mu);margin:14px 0 0}.ac input[type=email],.ac input[type=password]{width:100%;margin-top:6px}
+.ac .btn.p{width:100%;margin-top:20px;justify-content:center}.ac .ub .btn.p{width:auto;margin:0}
+#am,#dm{margin-top:10px;font-size:13px}#am:empty,#dm:empty{display:none}.er{color:#dc2626}.ok{color:#16a34a}
+.fgt{display:block;text-align:center;margin-top:14px;color:var(--ac);cursor:pointer;font-size:13px}
+.usr{margin:14px 10px 10px;padding:12px;border-radius:12px;background:rgba(255,255,255,.07)}
+.uc{display:flex;gap:10px;align-items:center;min-width:0}.uc b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.uc small{opacity:.7;font-size:11px}.uc>div{min-width:0}
+.ub{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.ub .btn{flex:1;padding:6px 8px;font-size:12px;white-space:nowrap}.dl .ub{justify-content:flex-end;margin-top:16px}
+.ro main :is(input,select,textarea,[data-del],[data-add],[draggable=true]){pointer-events:none}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);background:#0f1b3d;color:#fff;padding:11px 16px;border-radius:10px;font-size:13px;z-index:300;box-shadow:0 10px 30px rgba(0,0,0,.3);animation:tin .3s both;transition:opacity .4s}.toast.hide{opacity:0}
+@keyframes tin{from{opacity:0;transform:translate(-50%,10px)}}
+@media(max-width:800px){.usr{margin:8px 4px;padding:8px 4px}.usr .uc>div{display:none}.usr .uc{justify-content:center}.ub .btn{padding:5px 0;font-size:10px}}
+@media print{#auth,.usr,.toast,.ov{display:none!important}}
