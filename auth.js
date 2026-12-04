@@ -2,7 +2,13 @@
    Real access control lives in the database (Row Level Security, see supabase_setup.sql).
    This file is the sign-in screen + the client side of it. */
 (()=>{"use strict";
-const CFG={url:"https://wherrxgfvqeecdaqdqgc.supabase.co",key:"sb_publishable_Y9RVVxja1RZ0S8zeVex6lw_SptFYl0B",idleMinutes:30,minPassword:10,pollMs:15000};
+const CFG = {
+    url: "https://wherrxgfvqeecdaqdqgc.supabase.co",
+    key: "sb_publishable_Y9RVVxja1RZ0S8zeVex6lw_SptFYl0B",
+    idleMinutes: 30,
+    minPassword: 10,
+    pollMs: 15000
+};
 if(top!==self){document.documentElement.style.display="none";return}          // refuse to run inside someone else's frame
 const $a=s=>document.querySelector(s),h=esc;
 const ROLE={admin:"Administrator",manager:"Manager",member:"Member",viewer:"Viewer (read-only)"};
