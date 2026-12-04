@@ -22,16 +22,18 @@ const $=s=>document.querySelector(s);
 const P=s=>Date.parse(s+"T00:00:00Z"),F=t=>new Date(t).toISOString().slice(0,10),addD=(s,n)=>F(P(s)+n*DAY),diff=(a,b)=>Math.round((P(b)-P(a))/DAY);
 const uid=()=>Math.random().toString(36).slice(2,9);
 const nextCode=()=>"PRJ-"+String(S.projects.reduce((m,p)=>{const k=/^PRJ-(\d+)$/.exec(p.code||"");return k?Math.max(m,+k[1]):m},0)+1).padStart(3,"0");
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fd=s=>new Date(P(s)).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
 const opts=(a,v)=>a.map(x=>`<option${x===v?" selected":""}>${x}</option>`).join("");
 let S={projects:[],view:"dash",open:null,tab:"overview",q:"",fs:""};
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 try{const r=LS.get("taskflow");if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 if(!Array.isArray(S.projects))S.projects=[];
-S.projects=S.projects.filter(p=>p&&typeof p==="object"&&Array.isArray(p.tasks)&&Array.isArray(p.phases));
-S.projects.forEach(p=>{if(!PRI.includes(p.pri))p.pri="Medium";if(!CT.includes(p.ctype))p.ctype="Commercial";if(!STATUS.includes(p.status))p.status="Not Started";if(!/^\d{4}-\d{2}-\d{2}$/.test(p.start||""))p.start=TD;p.tasks.forEach(t=>{t.days=Math.max(1,parseInt(t.days)||1);t.pct=Math.min(100,Math.max(0,parseInt(t.pct)||0));if(!/^\d{4}-\d{2}-\d{2}$/.test(t.start||""))t.start=p.start})});
-const save=()=>LS.set("taskflow",JSON.stringify(S));
+function norm(a){a=(Array.isArray(a)?a:[]).filter(p=>p&&typeof p==="object"&&Array.isArray(p.tasks)&&Array.isArray(p.phases));
+a.forEach(p=>{if(!PRI.includes(p.pri))p.pri="Medium";if(!CT.includes(p.ctype))p.ctype="Commercial";if(!STATUS.includes(p.status))p.status="Not Started";if(!/^\d{4}-\d{2}-\d{2}$/.test(p.start||""))p.start=TD;p.tasks.forEach(t=>{t.days=Math.max(1,parseInt(t.days)||1);t.pct=Math.min(100,Math.max(0,parseInt(t.pct)||0));if(!/^\d{4}-\d{2}-\d{2}$/.test(t.start||""))t.start=p.start})});
+a.forEach(p=>p.tasks.forEach(t=>{if(!t.pStart){t.pStart=t.start;t.pDays=t.days}}));return a}
+S.projects=norm(S.projects);
+const save=()=>{LS.set("taskflow",JSON.stringify(S));if(window.onSave)onSave()};
 const cur=()=>S.projects.find(p=>p.id===S.open);
 const pS=t=>t.pStart||t.start,pD=t=>t.pDays||t.days,pE=t=>addD(pS(t),Math.max(1,pD(t))-1),end=t=>addD(t.start,Math.max(1,t.days)-1),tstat=t=>t.pct>=100?"Done":t.pct>0?"In Progress":"To Do",stOf=p=>p.status||"Not Started";
 const prog=p=>{const w=p.tasks.reduce((a,t)=>a+t.days,0)||1;return Math.round(p.tasks.reduce((a,t)=>a+t.days*t.pct,0)/w)};
@@ -43,7 +45,6 @@ const av=n=>n?`<span class="av" title="${esc(n)}" style="background:${COL[[...n]
 function mk(d,k){let c=d.start;const phases=[],tasks=[];TPL[k].p.forEach(([n,ts],i)=>{const id=uid();phases.push({id,name:n,color:COL[i%9]});ts.forEach(([tn,days,off,asg])=>{const s=off==null?c:addD(d.start,off);tasks.push({id:uid(),ph:id,name:tn,asg:asg||"",start:s,days,pStart:s,pDays:days,pct:0});if(off==null)c=addD(c,days)})});
  return{id:uid(),...d,z:TPL[k].z||0,status:"Not Started",remarks:"",desc:"",phases,tasks}}
 S.projects.forEach(p=>p.tasks.forEach(t=>{if(!t.pStart){t.pStart=t.start;t.pDays=t.days}}));
-if(!S.projects.length&&LS.get("taskflow")===null){const p=mk({name:"Website redesign",code:"PRJ-001",client:"Acme Corp",ctype:"Commercial",owner:"Sarah Lee",pri:"High",start:addD(TD,-12)},"soft"),N=["Sarah Lee","Mark Torres","Priya Nair","Alex Kim"];p.tasks.forEach((t,i)=>{t.asg=N[i%4];t.pct=i<4?100:i===4?60:0;if(i===2)t.days+=2;if(i===5)t.start=addD(t.start,2)});autoStatus(p);S.projects.push(p);save()}
 
 const HC={"Complete":"#16a34a","On track":"#3b82f6","Watch":"#d97706","Behind":"#dc2626"},HO={"Behind":0,"Watch":1,"On track":2,"Complete":3};
 const IC={fo:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',tr:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',ck:'<path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',al:'<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',sh:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',ca:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'};
@@ -282,4 +283,4 @@ $("#modal").addEventListener("click",e=>{if(e.target.id==="modal")$("#modal").cl
 $("#create").onclick=()=>{if(!fv("name")){alert("Please enter a project name.");return}
  const p=mk({name:fv("name"),code:fv("code")||nextCode(),client:fv("client"),ctype:fv("ctype"),owner:fv("owner"),pri:fv("pri"),start:fv("start")||TD},fv("tpl"));
  S.projects.unshift(p);S.open=p.id;S.view="detail";S.tab="gantt";save();$("#modal").classList.remove("on");render()};
-render();
+/* first render() is called by auth.js after sign-in */
