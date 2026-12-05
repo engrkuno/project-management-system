@@ -14,7 +14,7 @@ const ART=`<svg viewBox="0 0 380 300" role="presentation" focusable="false" aria
 const card=(x,tag)=>{gate.innerHTML=`<div class="lgn"><div class="lp"><div class="lb"><i>◆</i><b>Taskflow</b></div>${ART}<p>Plan phases, assign tasks and track progress in one place.</p></div><div class="rp"><span class="wb">${tag||"Welcome back"}</span><div class="lbm"><i>◆</i><b>Taskflow</b></div><div class="fb">${x}</div></div></div>`};
 const msg=(t,ok)=>{const m=$a("#am");if(m){m.textContent=t;m.className=ok?"ok":"er"}};
 function toast(t){const e=document.createElement("div");e.className="toast";e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.classList.add("hide"),3200);setTimeout(()=>e.remove(),3700)}
-function dlg(x){const o=document.createElement("div");o.className="ov";o.innerHTML=`<div class="ac dl">${x}</div>`;o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o);return o}
+function dlg(x,c){const o=document.createElement("div");o.className="ov";o.innerHTML=`<div class="ac dl ${c||""}">${x}</div>`;o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o);return o}
 
 /* ---------- screens ---------- */
 function login(note){try{sessionStorage.removeItem("tf_note")}catch(e){}
@@ -42,7 +42,7 @@ function blocked(t){card(`<h2>Access Pending</h2><p class="sub">${h(t)}</p><butt
 async function enter(session){
  if(!session)return login();
  card(`<p class="sub">Loading your workspace…</p>`);
- const pr=await sb.from("taskflow_profiles").select("id,email,full_name,role,active,avatar").eq("id",session.user.id).maybeSingle();
+ const pr=await sb.from("taskflow_profiles").select("id,email,full_name,role,active,avatar,department,designation").eq("id",session.user.id).maybeSingle();
  if(pr.error||!pr.data)return blocked("This account has no access to Taskflow. Ask an administrator.");
  if(!pr.data.active)return blocked("Your account is waiting for activation by an administrator.");
  ME=pr.data;
@@ -120,11 +120,11 @@ function menuOpen(){menuClose();const b=$a("#us"),r=b.getBoundingClientRect(),it
 document.addEventListener("click",e=>{if(MN&&!e.target.closest(".umenu,#us"))menuClose()});
 addEventListener("keydown",e=>{if(e.key==="Escape"&&MN){menuClose();const b=$a("#us");if(b)b.focus()}});
 function userBox(){const o=$a(".usr");if(o)o.remove();const b=document.createElement("div");b.className="usr";
- b.innerHTML=`<div class="uc">${ava(ME)}<div><b>${h(ME.full_name||ME.email)}</b><small>${h(ROLE[ME.role])}</small></div></div><button class="btn usb" id="us" aria-haspopup="menu" aria-expanded="false">${GEAR}<span>Settings</span><svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`;
+ b.innerHTML=`<div class="uc">${ava(ME)}<div><b>${h(ME.full_name||ME.email)}</b><small>${h(ME.designation||ROLE[ME.role])}</small></div></div><button class="btn usb" id="us" aria-haspopup="menu" aria-expanded="false">${GEAR}<span>Settings</span><svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`;
  $a("aside").appendChild(b);$a("#us").onclick=()=>MN?menuClose():menuOpen();if(!canEdit()){const n=$a("#newb");if(n)n.hidden=true}}
-function profile(){let av=ME.avatar||null;const o=dlg(`<h2>Profile</h2><div id="dm"></div><div class="pfx"><div id="pv"></div><div><button class="btn" id="pu">Upload Photo</button><button class="btn" id="pr">Remove Photo</button><p class="sub">JPG, PNG or WebP. Without a photo, your initials are shown.</p></div></div><label>Display Name<input id="pn" maxlength="80" autocomplete="name"></label><div class="ub"><button class="btn" id="dc">Cancel</button><button class="btn p" id="ds">Save</button></div><input type="file" id="pfile" accept="image/jpeg,image/png,image/webp" hidden>`);
+function profile(){let av=ME.avatar||null;const o=dlg(`<h2>Profile</h2><div id="dm"></div><div class="pfx"><div id="pv"></div><div><button class="btn" id="pu">Upload Photo</button><button class="btn" id="pr">Remove Photo</button><p class="sub">JPG, PNG or WebP. Without a photo, your initials are shown.</p></div></div><label>Display Name<input id="pn" maxlength="80" autocomplete="name"></label><label>Department<input id="pdp" disabled></label><label>Position / Designation<input id="pds" disabled></label><p class="sub">Only an administrator can change your department and position.</p><div class="ub"><button class="btn" id="dc">Cancel</button><button class="btn p" id="ds">Save</button></div><input type="file" id="pfile" accept="image/jpeg,image/png,image/webp" hidden>`);
  const q=s=>o.querySelector(s),m=(t,ok)=>{const x=q("#dm");x.textContent=t;x.className=ok?"ok":"er"},draw=()=>{q("#pv").innerHTML=ava({...ME,avatar:av,full_name:q("#pn").value||ME.full_name},"xl")};
- q("#pn").value=ME.full_name||"";draw();q("#pn").oninput=()=>{if(!av)draw()};
+ q("#pn").value=ME.full_name||"";q("#pdp").value=ME.department||"Not set";q("#pds").value=ME.designation||"Not set";draw();q("#pn").oninput=()=>{if(!av)draw()};
  q("#pu").onclick=()=>q("#pfile").click();q("#pr").onclick=()=>{av=null;draw()};
  q("#pfile").onchange=async e=>{try{av=await fileToAvatar(e.target.files[0]);draw();m("")}catch(x){m(String(x))}};
  q("#dc").onclick=()=>o.remove();
@@ -146,12 +146,16 @@ function tplManager(){const o=dlg(`<h2>Manage Templates</h2><p class="sub">Templ
  q("#dc").onclick=()=>o.remove();
  q("#tl").onclick=async e=>{const b=e.target.closest("[data-dt]");if(!b||!confirm("Delete this template? Projects already created from it are not affected."))return;const {error}=await sb.from("taskflow_templates").delete().eq("id",b.dataset.dt);if(error)return toast("Could not delete that template.");TPLS=TPLS.filter(t=>t.id!==b.dataset.dt);fillTpl();paint()}}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-savetpl]");if(b&&ME&&canEdit()&&S.open)saveTpl(S.open)});
-async function team(){const o=dlg(`<h2>Team &amp; Access</h2><p class="sub">New users appear here after you create them in Supabase. Activate them and choose a role.</p><div id="tl" class="tw">Loading…</div><div class="ub"><button class="btn" id="dc">Close</button></div>`);
+async function team(){const o=dlg(`<h2>Team &amp; Access</h2><p class="sub">New users appear here after you create them in Supabase. Activate them, choose a role, and set their department and position.</p><div id="tl" class="tw">Loading…</div><div class="ub"><button class="btn" id="dc">Close</button></div>`,"wd");
  o.querySelector("#dc").onclick=()=>o.remove();
- const {data,error}=await sb.from("taskflow_profiles").select("id,email,full_name,role,active,avatar").order("email");const box=o.querySelector("#tl");
+ const {data,error}=await sb.from("taskflow_profiles").select("id,email,full_name,role,active,avatar,department,designation").order("email");const box=o.querySelector("#tl");
  if(error||!data)return box.textContent="Could not load users.";
- box.innerHTML=`<table class="dt"><thead><tr><th>User</th><th>Role</th><th>Active</th></tr></thead><tbody>${data.map(u=>`<tr data-u="${h(u.id)}"><td><div class="tu">${ava(u,"sm")}<div><b>${h(u.full_name||"")}</b><div class="sub">${h(u.email)}</div></div></div></td><td><select ${u.id===ME.id?"disabled":""}>${Object.keys(ROLE).map(r=>`<option value="${r}"${u.role===r?" selected":""}>${h(ROLE[r])}</option>`).join("")}</select></td><td><input type="checkbox" ${u.active?"checked":""} ${u.id===ME.id?"disabled":""}></td></tr>`).join("")}</tbody></table>`;
- box.onchange=async e=>{const tr=e.target.closest("tr[data-u]");if(!tr)return;const {error}=await sb.from("taskflow_profiles").update({role:tr.querySelector("select").value,active:tr.querySelector("input").checked}).eq("id",tr.dataset.u);toast(error?"Could not update that user.":"Saved.")}}
+ box.innerHTML=`<table class="dt"><thead><tr><th>User</th><th>Department</th><th>Position / Designation</th><th>Role</th><th>Active</th></tr></thead><tbody>${data.map(u=>`<tr data-u="${h(u.id)}"><td><div class="tu">${ava(u,"sm")}<div><b>${h(u.full_name||"")}</b><div class="sub">${h(u.email)}</div></div></div></td><td><input data-k="department" maxlength="80" value="${h(u.department||"")}" placeholder="Department" aria-label="Department"></td><td><input data-k="designation" maxlength="80" value="${h(u.designation||"")}" placeholder="Position" aria-label="Position or designation"></td><td><select ${u.id===ME.id?"disabled":""}>${Object.keys(ROLE).map(r=>`<option value="${r}"${u.role===r?" selected":""}>${h(ROLE[r])}</option>`).join("")}</select></td><td><input type="checkbox" ${u.active?"checked":""} ${u.id===ME.id?"disabled":""}></td></tr>`).join("")}</tbody></table>`;
+ box.onchange=async e=>{const tr=e.target.closest("tr[data-u]");if(!tr)return;const id=tr.dataset.u;let error;
+  if(e.target.matches("[data-k]")){const dp=tr.querySelector('[data-k="department"]').value.trim(),ds=tr.querySelector('[data-k="designation"]').value.trim();
+   ({error}=await sb.rpc("tf_admin_set_profile",{p_id:id,p_department:dp,p_designation:ds}));if(!error&&id===ME.id){ME={...ME,department:dp,designation:ds};userBox()}}
+  else({error}=await sb.from("taskflow_profiles").update({role:tr.querySelector("select").value,active:tr.querySelector('input[type=checkbox]').checked}).eq("id",id));
+  toast(error?"Could not update that user. Run the latest SQL first.":"Saved.")}}
 
 function pwDialog(){const o=dlg(`<h2>Change Password</h2><div id="dm"></div><label>New Password<input id="d1" type="password" autocomplete="new-password"></label><label>Repeat Password<input id="d2" type="password" autocomplete="new-password"></label><div class="ub"><button class="btn" id="dc">Cancel</button><button class="btn p" id="ds">Update</button></div>`);
  const m=(t,ok)=>{const x=o.querySelector("#dm");x.textContent=t;x.className=ok?"ok":"er"};
