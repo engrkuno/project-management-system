@@ -362,3 +362,24 @@ main{padding-top:22px;padding-bottom:28px}
 .stamp b{display:block;font-size:14px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}.stamp span{display:block;font-size:12.5px;font-weight:700}.stamp small{display:block;font-size:11px;font-weight:600}
 @media(max-width:700px){.so{grid-template-columns:1fr}}
 @media print{.soc{display:none!important}.rpt .card:has(.so){break-inside:avoid}}
+
+/* ===== project Settings button + menu ===== */
+.dh #pset svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin-right:6px;vertical-align:-3px}
+.pmenu{transform-origin:24px 0}
+.ro #pset{display:none}
+
+/* ===== reports: flat layout, lines only where they carry meaning ===== */
+.rpt .card{background:transparent;box-shadow:none;border:0;border-radius:0;padding:0;margin:0 0 34px;overflow:visible}
+.rpt .card h3{font-size:15px;font-weight:700;margin:0 0 12px}
+.rpt .kp{gap:18px 32px;margin:22px 0 34px}
+.rpt .kp>div{background:transparent;box-shadow:none;border:0;border-radius:0;padding:0}
+.rpt .kp b{font-size:30px;letter-spacing:-.5px}
+.rpt .rt th{border-bottom:1.5px solid var(--bd)}
+.rpt .rt td{border-bottom:1px solid color-mix(in srgb,var(--bd) 55%,transparent)}
+.rpt .rt tbody tr:last-child td{border-bottom:0}
+.rpt .so{margin-top:6px}
+@media print{
+.rpt .card{border:0!important;padding:0!important;margin-bottom:18px}
+.rpt .kp>div{border:0!important;padding:0!important}
+.rpt .kp{margin:12px 0 18px}
+}
