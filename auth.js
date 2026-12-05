@@ -115,15 +115,20 @@ async function loadUsers(){USERS=[];try{const r=await sb.rpc("tf_user_directory"
  if(!USERS.some(u=>u.id===ME.id))USERS.push(ME)}
 window.TF={me:()=>ME,users:()=>USERS};
 let MN=null;
-function menuClose(){if(MN){MN.remove();MN=null}const b=$a("#us");if(b)b.setAttribute("aria-expanded","false")}
-function menuOpen(){menuClose();const b=$a("#us"),r=b.getBoundingClientRect(),it=[["pf","Profile"],...(ME.role==="admin"?[["tm","Team & Access"]]:[]),["pw","Change Password"],...(canEdit()?[["st","Save as Template"]]:[]),["tp","Manage Templates"],["ex","Export Backup"],["so","Sign Out"]];
+function menuClose(){if(MN){MN.remove();MN=null}document.querySelectorAll("#us,#pset").forEach(b=>b.setAttribute("aria-expanded","false"))}
+function projMenu(){menuClose();const b=$a("#pset");if(!b)return;const r=b.getBoundingClientRect();
+ MN=document.createElement("div");MN.className="umenu pmenu";MN.setAttribute("role","menu");MN.style.left=Math.max(8,Math.min(r.left,innerWidth-248))+"px";MN.style.top=(r.bottom+8)+"px";
+ MN.innerHTML=`<button role="menuitem" class="mi"><svg viewBox="0 0 24 24" aria-hidden="true">${IC2.st}</svg>Save as Template</button>`;
+ document.body.appendChild(MN);b.setAttribute("aria-expanded","true");MN.onclick=e=>{if(e.target.closest(".mi")){menuClose();saveCur()}};MN.querySelector(".mi").focus({preventScroll:true})}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#pset");if(b&&ME&&canEdit())MN?menuClose():projMenu()});
+function menuOpen(){menuClose();const b=$a("#us"),r=b.getBoundingClientRect(),it=[["pf","Profile"],...(ME.role==="admin"?[["tm","Team & Access"]]:[]),["pw","Change Password"],["tp","Manage Templates"],["ex","Export Backup"],["so","Sign Out"]];
  MN=document.createElement("div");MN.className="umenu";MN.setAttribute("role","menu");MN.style.left=Math.max(8,Math.min(r.left,innerWidth-248))+"px";MN.style.bottom=(innerHeight-r.top+10)+"px";
  MN.innerHTML=`<div class="uh">${ava(ME,"lg")}<div><b>${h(ME.full_name||ME.email)}</b><small>${h(ME.email||"")}</small></div></div>`+it.map(([k,l])=>`${k==="so"?"<hr>":""}<button role="menuitem" class="mi${k==="so"?" dg":""}" data-m="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC2[k]}</svg>${h(l)}</button>`).join("");
  document.body.appendChild(MN);b.setAttribute("aria-expanded","true");
  MN.onclick=e=>{const m=e.target.closest("[data-m]");if(!m)return;menuClose();({pf:profile,tm:team,pw:pwDialog,st:saveCur,tp:tplManager,ex:exportBackup,so:()=>out()})[m.dataset.m]()};
  const f=MN.querySelector(".mi");if(f)f.focus({preventScroll:true})}
-document.addEventListener("click",e=>{if(MN&&!e.target.closest(".umenu,#us"))menuClose()});
-addEventListener("keydown",e=>{if(e.key==="Escape"&&MN){menuClose();const b=$a("#us");if(b)b.focus()}});
+document.addEventListener("click",e=>{if(MN&&!e.target.closest(".umenu,#us,#pset"))menuClose()});
+addEventListener("keydown",e=>{if(e.key==="Escape"&&MN){const pm=MN.classList.contains("pmenu");menuClose();const b=$a(pm?"#pset":"#us");if(b)b.focus()}});
 function userBox(){const o=$a(".usr");if(o)o.remove();const b=document.createElement("div");b.className="usr";
  b.innerHTML=`<div class="uc">${ava(ME)}<div><b>${h(ME.full_name||ME.email)}</b><small>${h(ME.designation||ROLE[ME.role])}</small></div></div><button class="btn usb" id="us" aria-haspopup="menu" aria-expanded="false">${GEAR}<span>Settings</span><svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`;
  $a("aside").appendChild(b);$a("#us").onclick=()=>MN?menuClose():menuOpen();if(!canEdit()){const n=$a("#newb");if(n)n.hidden=true}}
