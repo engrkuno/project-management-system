@@ -10,17 +10,18 @@ let sb,ME=null,BASE=[new Map,new Map,new Map],tmr,rtm,idle,pushing=false,pend=fa
 const tfNote=()=>{try{return sessionStorage.getItem("tf_note")}catch(e){return null}};
 const canEdit=()=>!!ME&&["admin","manager","member"].includes(ME.role);
 const gate=document.createElement("div");gate.id="auth";document.body.appendChild(gate);
-const card=x=>{gate.innerHTML=`<div class="ac"><div class="brand"><i>◆</i><b>Taskflow</b></div>${x}</div>`};
+const ART=`<svg viewBox="0 0 380 300" role="presentation" focusable="false" aria-hidden="true"><defs><linearGradient id="lgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58a6ff"/><stop offset="1" stop-color="#3a5bff"/></linearGradient><linearGradient id="lgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b39bff"/><stop offset="1" stop-color="#6f7dff"/></linearGradient></defs><circle cx="190" cy="132" r="108" fill="#cde6fb"/><ellipse cx="190" cy="270" rx="64" ry="6" fill="#4b2fb8" opacity=".5"/><g id="lgL"><path d="M92 264C58 238 54 188 78 160C108 190 112 238 92 264Z" fill="url(#lgA)"/><path d="M92 264C80 234 98 202 130 192C134 224 118 250 92 264Z" fill="url(#lgB)"/><path d="M92 264C66 254 46 234 40 208C70 208 92 228 92 264Z" fill="#3f7cf0"/></g><use href="#lgL" transform="translate(372 24) scale(-.88 .88)"/><g stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M180 170L150 202L122 214" stroke="#a62ee0" stroke-width="24"/><path d="M204 170L238 198L254 238" stroke="#8a35e6" stroke-width="24"/></g><ellipse cx="112" cy="219" rx="13" ry="6.5" fill="#26246b" transform="rotate(-20 112 219)"/><ellipse cx="260" cy="246" rx="13" ry="6.5" fill="#26246b"/><g stroke-linecap="round" fill="none"><path d="M172 114L136 80" stroke="#fff" stroke-width="19"/><path d="M212 112L244 70" stroke="#fff" stroke-width="19"/></g><path d="M166 104Q190 94 216 104L220 178Q194 190 172 178Z" fill="#fff"/><circle cx="130" cy="74" r="8.5" fill="#f4b9a3"/><circle cx="248" cy="62" r="8.5" fill="#f4b9a3"/><rect x="183" y="88" width="14" height="18" rx="6" fill="#e9a58e"/><ellipse cx="191" cy="76" rx="20" ry="24" fill="#f4b9a3"/><path d="M168 80C158 48 190 34 215 48C230 58 227 86 221 98C215 80 201 66 185 68C177 70 172 75 168 80Z" fill="#26246b"/><path d="M174 62C150 56 138 80 150 100C160 92 168 80 174 62Z" fill="#26246b"/><g><rect x="262" y="34" width="86" height="56" rx="11" fill="#fff"/><circle cx="279" cy="54" r="6.5" fill="#7c3aed"/><path d="M276 54l2.6 2.6 4.2-5.2" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="291" y="51" width="44" height="6" rx="3" fill="#d7d0f5"/><circle cx="279" cy="74" r="6" fill="none" stroke="#b9a8f5" stroke-width="2"/><rect x="291" y="71" width="30" height="6" rx="3" fill="#e5e0fa"/></g></svg>`;
+const card=(x,tag)=>{gate.innerHTML=`<div class="lgn"><div class="lp"><div class="lb"><i>◆</i><b>Taskflow</b></div>${ART}<p>Plan phases, assign tasks and track progress in one place.</p></div><div class="rp"><span class="wb">${tag||"Welcome back"}</span><div class="lbm"><i>◆</i><b>Taskflow</b></div><div class="fb">${x}</div></div></div>`};
 const msg=(t,ok)=>{const m=$a("#am");if(m){m.textContent=t;m.className=ok?"ok":"er"}};
 function toast(t){const e=document.createElement("div");e.className="toast";e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.classList.add("hide"),3200);setTimeout(()=>e.remove(),3700)}
 function dlg(x){const o=document.createElement("div");o.className="ov";o.innerHTML=`<div class="ac dl">${x}</div>`;o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o);return o}
 
 /* ---------- screens ---------- */
 function login(note){try{sessionStorage.removeItem("tf_note")}catch(e){}
- card(`<h2>Sign In</h2><p class="sub">Use the account your administrator created for you.</p><div id="am" class="${note?"ok":""}">${h(note||"")}</div>
+ card(`<h2>Sign In to Your Account</h2><p class="sub">Use the account your administrator created for you.</p><div id="am" class="${note?"ok":""}">${h(note||"")}</div>
  <label>Email<input id="ae" type="email" autocomplete="username" spellcheck="false"></label>
  <label>Password<input id="ap" type="password" autocomplete="current-password"></label>
- <button class="btn p" id="ab">Sign In</button><a class="fgt" id="af" tabindex="0" role="button">Forgot Password?</a>`);
+ <button class="btn p" id="ab">Sign In</button><p class="hint">No account yet? Ask your administrator.</p><a class="fgt" id="af" tabindex="0" role="button">Forgot Password?</a>`);
  const go=async()=>{
   if(Date.now()<lockUntil)return msg(`Too many attempts. Try again in ${Math.ceil((lockUntil-Date.now())/1000)}s.`);
   const e=$a("#ae").value.trim(),p=$a("#ap").value;if(!e||!p)return msg("Enter your email and password.");
@@ -31,11 +32,11 @@ function login(note){try{sessionStorage.removeItem("tf_note")}catch(e){}
  $a("#ab").onclick=go;gate.onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT")go()};
  $a("#af").onclick=async()=>{const e=$a("#ae").value.trim();if(!e)return msg("Type your email above first.");try{await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname})}catch(x){}msg("If that account exists, a reset link has been sent.",1)};
  $a("#ae").focus()}
-function recover(){card(`<h2>Set a New Password</h2><div id="am"></div><label>New Password<input id="n1" type="password" autocomplete="new-password"></label><label>Repeat Password<input id="n2" type="password" autocomplete="new-password"></label><button class="btn p" id="nb">Save Password</button>`);
+function recover(){card(`<h2>Set a New Password</h2><div id="am"></div><label>New Password<input id="n1" type="password" autocomplete="new-password"></label><label>Repeat Password<input id="n2" type="password" autocomplete="new-password"></label><button class="btn p" id="nb">Save Password</button>`,"Reset password");
  $a("#nb").onclick=async()=>{const a=$a("#n1").value;if(a.length<CFG.minPassword)return msg(`Use at least ${CFG.minPassword} characters.`);if(a!==$a("#n2").value)return msg("Passwords do not match.");
   const {error}=await sb.auth.updateUser({password:a});if(error)return msg("Could not update the password. Request a new reset link.");
   history.replaceState(null,"",location.pathname);const {data}=await sb.auth.getSession();enter(data.session)}}
-function blocked(t){card(`<h2>Access Pending</h2><p class="sub">${h(t)}</p><button class="btn" id="ao">Sign Out</button>`);$a("#ao").onclick=()=>out()}
+function blocked(t){card(`<h2>Access Pending</h2><p class="sub">${h(t)}</p><button class="btn" id="ao">Sign Out</button>`,"Account status");$a("#ao").onclick=()=>out()}
 
 /* ---------- session ---------- */
 async function enter(session){
@@ -159,7 +160,7 @@ function pwDialog(){const o=dlg(`<h2>Change Password</h2><div id="dm"></div><lab
   const {error}=await sb.auth.updateUser({password:a});if(error)return m("Could not update the password. Sign in again and retry.");m("Password updated.",1);setTimeout(()=>o.remove(),900)}}
 
 /* ---------- start ---------- */
-if(!window.supabase||CFG.url.includes("YOUR-PROJECT")){card(`<h2>Setup Needed</h2><p class="sub">${window.supabase?"Open <b>auth.js</b> and paste your Supabase Project URL and publishable key into <b>CFG</b>.":"The sign-in library could not be loaded. Check your internet connection and reload."}</p>`)}
+if(!window.supabase||CFG.url.includes("YOUR-PROJECT")){card(`<h2>Setup Needed</h2><p class="sub">${window.supabase?"Open <b>auth.js</b> and paste your Supabase Project URL and publishable key into <b>CFG</b>.":"The sign-in library could not be loaded. Check your internet connection and reload."}</p>`,"Setup")}
 else{sb=supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY")recover()});
  sb.auth.getSession().then(({data})=>{if(/type=recovery/.test(location.hash))return;data.session?enter(data.session):login(tfNote())})}
