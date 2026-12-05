@@ -2,17 +2,11 @@
    Real access control lives in the database (Row Level Security, see supabase_setup.sql).
    This file is the sign-in screen + the client side of it. */
 (()=>{"use strict";
-const CFG = {
-    url: "https://wherrxgfvqeecdaqdqgc.supabase.co",
-    key: "sb_publishable_Y9RVVxja1RZ0S8zeVex6lw_SptFYl0B",
-    idleMinutes: 30,
-    minPassword: 10,
-    pollMs: 15000
-};
+const CFG={url:"https://wherrxgfvqeecdaqdqgc.supabase.co",key:"sb_publishable_Y9RVVxja1RZ0S8zeVex6lw_SptFYl0B",idleMinutes:30,minPassword:10,pollMs:60000};
 if(top!==self){document.documentElement.style.display="none";return}          // refuse to run inside someone else's frame
 const $a=s=>document.querySelector(s),h=esc;
 const ROLE={admin:"Administrator",manager:"Manager",member:"Member",viewer:"Viewer (read-only)"};
-let sb,ME=null,REV=0,tmr,idle,pushing=false,pend=false,fails=0,lockUntil=0;
+let sb,ME=null,BASE=[new Map,new Map,new Map],tmr,rtm,idle,pushing=false,pend=false,fails=0,lockUntil=0,retries=0;
 const tfNote=()=>{try{return sessionStorage.getItem("tf_note")}catch(e){return null}};
 const canEdit=()=>!!ME&&["admin","manager","member"].includes(ME.role);
 const gate=document.createElement("div");gate.id="auth";document.body.appendChild(gate);
@@ -23,10 +17,10 @@ function dlg(x){const o=document.createElement("div");o.className="ov";o.innerHT
 
 /* ---------- screens ---------- */
 function login(note){try{sessionStorage.removeItem("tf_note")}catch(e){}
- card(`<h2>Sign in</h2><p class="sub">Use the account your administrator created for you.</p><div id="am" class="${note?"ok":""}">${h(note||"")}</div>
+ card(`<h2>Sign In</h2><p class="sub">Use the account your administrator created for you.</p><div id="am" class="${note?"ok":""}">${h(note||"")}</div>
  <label>Email<input id="ae" type="email" autocomplete="username" spellcheck="false"></label>
  <label>Password<input id="ap" type="password" autocomplete="current-password"></label>
- <button class="btn p" id="ab">Sign in</button><a class="fgt" id="af" tabindex="0" role="button">Forgot password?</a>`);
+ <button class="btn p" id="ab">Sign In</button><a class="fgt" id="af" tabindex="0" role="button">Forgot Password?</a>`);
  const go=async()=>{
   if(Date.now()<lockUntil)return msg(`Too many attempts. Try again in ${Math.ceil((lockUntil-Date.now())/1000)}s.`);
   const e=$a("#ae").value.trim(),p=$a("#ap").value;if(!e||!p)return msg("Enter your email and password.");
@@ -37,71 +31,135 @@ function login(note){try{sessionStorage.removeItem("tf_note")}catch(e){}
  $a("#ab").onclick=go;gate.onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT")go()};
  $a("#af").onclick=async()=>{const e=$a("#ae").value.trim();if(!e)return msg("Type your email above first.");try{await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname})}catch(x){}msg("If that account exists, a reset link has been sent.",1)};
  $a("#ae").focus()}
-function recover(){card(`<h2>Set a new password</h2><div id="am"></div><label>New password<input id="n1" type="password" autocomplete="new-password"></label><label>Repeat password<input id="n2" type="password" autocomplete="new-password"></label><button class="btn p" id="nb">Save password</button>`);
+function recover(){card(`<h2>Set a New Password</h2><div id="am"></div><label>New Password<input id="n1" type="password" autocomplete="new-password"></label><label>Repeat Password<input id="n2" type="password" autocomplete="new-password"></label><button class="btn p" id="nb">Save Password</button>`);
  $a("#nb").onclick=async()=>{const a=$a("#n1").value;if(a.length<CFG.minPassword)return msg(`Use at least ${CFG.minPassword} characters.`);if(a!==$a("#n2").value)return msg("Passwords do not match.");
   const {error}=await sb.auth.updateUser({password:a});if(error)return msg("Could not update the password. Request a new reset link.");
   history.replaceState(null,"",location.pathname);const {data}=await sb.auth.getSession();enter(data.session)}}
-function blocked(t){card(`<h2>Access pending</h2><p class="sub">${h(t)}</p><button class="btn" id="ao">Sign out</button>`);$a("#ao").onclick=()=>out()}
+function blocked(t){card(`<h2>Access Pending</h2><p class="sub">${h(t)}</p><button class="btn" id="ao">Sign Out</button>`);$a("#ao").onclick=()=>out()}
 
 /* ---------- session ---------- */
 async function enter(session){
  if(!session)return login();
  card(`<p class="sub">Loading your workspace…</p>`);
- const pr=await sb.from("taskflow_profiles").select("id,email,full_name,role,active").eq("id",session.user.id).maybeSingle();
+ const pr=await sb.from("taskflow_profiles").select("id,email,full_name,role,active,avatar").eq("id",session.user.id).maybeSingle();
  if(pr.error||!pr.data)return blocked("This account has no access to Taskflow. Ask an administrator.");
  if(!pr.data.active)return blocked("Your account is waiting for activation by an administrator.");
  ME=pr.data;
- const r=await sb.from("taskflow_state").select("data,rev").eq("id","main").maybeSingle();
- if(r.error||!r.data){ME=null;return blocked("Could not load the workspace. Check your connection and try again.")}
- REV=r.data.rev;const remote=norm((r.data.data||{}).projects),local=S.projects.length;
- if(!remote.length&&local&&canEdit()&&confirm(`The cloud workspace is empty. Upload the ${local} project(s) saved on this device?`)){S.projects=norm(S.projects);await push()}
- else{S.projects=remote}
+ let rows;try{rows=await Promise.all(TB.map(all))}catch(e){ME=null;return blocked("Could not load the workspace. Check your connection and try again.")}
+ const remote=norm(unflat(rows)),local=S.projects.length;
+ if(!remote.length&&local&&canEdit()&&confirm(`The cloud database is empty. Upload the ${local} project(s) saved on this device?`)){S.projects=norm(S.projects);await push()}
+ else{S.projects=remote;BASE=maps(flat(remote))}
  if(S.open&&!S.projects.some(p=>p.id===S.open)){S.open=null;S.view="dash"}
  LS.set("taskflow",JSON.stringify(S));
- document.body.classList.remove("locked");document.body.classList.toggle("ro",!canEdit());
- userBox();render();arm();setInterval(poll,CFG.pollMs);document.addEventListener("visibilitychange",poll)}
+ await loadTpls();document.body.classList.remove("locked");document.body.classList.toggle("ro",!canEdit());
+ userBox();render();arm();setInterval(poll,CFG.pollMs);live();document.addEventListener("visibilitychange",poll)}
 async function out(note){try{await sb.auth.signOut()}catch(e){}
  try{localStorage.removeItem("taskflow");sessionStorage.setItem("tf_note",note||"You have been signed out.")}catch(e){}
  ME=null;location.reload()}
 function arm(){clearTimeout(idle);idle=setTimeout(()=>out(`You were signed out after ${CFG.idleMinutes} minutes of inactivity.`),CFG.idleMinutes*60000)}
 ["pointerdown","keydown","scroll","touchstart"].forEach(v=>addEventListener(v,()=>{if(ME)arm()},{passive:true}));
 
-/* ---------- cloud sync (optimistic concurrency via `rev`) ---------- */
+/* ---------- cloud sync: Supabase tables taskflow_projects / _phases / _tasks (only changed rows are sent) ---------- */
+const TB=["taskflow_projects","taskflow_phases","taskflow_tasks"];
+const sk=o=>Object.fromEntries(Object.entries(o||{}).sort(([x],[y])=>x<y?-1:1)),str=v=>String(v==null?"":v),num=(v,d)=>Number.isFinite(+v)?Math.trunc(+v):d;
+function flat(ps){const P=[],H=[],T=[];
+ ps.forEach((p,i)=>{const {id,name,code,client,ctype,owner,pri,status,start,remarks,desc,z,phases,tasks,...ex}=p;
+  P.push({id:str(id),name:str(name),code:str(code),client:str(client),ctype:str(ctype),owner:str(owner),pri:str(pri),status:str(status),start,remarks:str(remarks),descr:str(desc),z:num(z,0),extra:sk(ex),sort:i});
+  (phases||[]).forEach((h,j)=>{const {id,name,color,...x}=h;H.push({id:str(id),project_id:P[i].id,name:str(name),color:str(color),extra:sk(x),sort:j})});
+  (tasks||[]).forEach((t,j)=>{const {id,ph,name,asg,start,days,pStart,pDays,pct,...x}=t;T.push({id:str(id),project_id:P[i].id,phase_id:str(ph),name:str(name),asg:str(asg),start,days:num(days,1),p_start:pStart||null,p_days:pDays==null?null:num(pDays,1),pct:num(pct,0),extra:sk(x),sort:j})})});
+ return[P,H,T]}
+function unflat([P,H,T]){const by=(a,k)=>a.reduce((m,r)=>((m[r[k]]=m[r[k]]||[]).push(r),m),{}),hs=by(H,"project_id"),ts=by(T,"project_id");
+ return P.map(r=>({...r.extra,id:r.id,name:r.name,code:r.code,client:r.client,ctype:r.ctype,owner:r.owner,pri:r.pri,status:r.status,start:r.start,remarks:r.remarks,desc:r.descr,z:r.z,
+  phases:(hs[r.id]||[]).map(h=>({...h.extra,id:h.id,name:h.name,color:h.color})),
+  tasks:(ts[r.id]||[]).map(t=>({...t.extra,id:t.id,ph:t.phase_id,name:t.name,asg:t.asg,start:t.start,days:t.days,pStart:t.p_start||undefined,pDays:t.p_days==null?undefined:t.p_days,pct:t.pct}))}))}
+const maps=f=>f.map(rows=>new Map(rows.map(r=>[r.id,JSON.stringify(r)])));
+const same=(a,b)=>a.every((m,i)=>m.size===b[i].size&&[...m].every(([k,v])=>b[i].get(k)===v));
+async function all(t){let out=[];for(let i=0;;i+=1000){const r=await sb.from(t).select("*").order("sort").order("id").range(i,i+999);if(r.error)throw r.error;out=out.concat(r.data);if(r.data.length<1000)return out}}
 async function push(){
  if(!canEdit())return;if(pushing){pend=true;return}pushing=true;pend=false;
- const {data,error}=await sb.from("taskflow_state").update({data:{projects:S.projects}}).eq("id","main").eq("rev",REV).select("rev");
+ const f=flat(S.projects),cur=maps(f);let denied=false;
+ try{
+  for(let i=0;i<3;i++){const up=f[i].filter(r=>BASE[i].get(r.id)!==cur[i].get(r.id));for(let j=0;j<up.length;j+=500){const {error}=await sb.from(TB[i]).upsert(up.slice(j,j+500),{onConflict:"id"});if(error)throw error}}
+  for(let i=2;i>=0;i--){const gone=[...BASE[i].keys()].filter(id=>!cur[i].has(id));if(gone.length){const {data,error}=await sb.from(TB[i]).delete().in("id",gone).select("id");if(error)throw error;if(i===0&&(data||[]).length<gone.length)denied=true}}
+  BASE=cur;retries=0}
+ catch(e){pushing=false;if(++retries<=3){toast("Could not save to the cloud. Your change is kept on this device; retrying…");tmr=setTimeout(push,8000)}else toast("Saving keeps failing. Check your connection or ask an administrator.");return}
  pushing=false;
- if(error){toast("Could not save to the cloud. Your change is kept on this device; retrying…");tmr=setTimeout(push,8000);return}
- if(!data||!data.length){await pull(true);toast("Someone saved a newer version first, so the latest was loaded. Please repeat your last edit.");return}
- REV=data[0].rev;if(pend)push()}
+ if(denied){toast("Only managers and administrators can delete projects.");await pull(true)}else if(pend)push()}
 window.onSave=()=>{if(!ME||!canEdit())return;pend=true;clearTimeout(tmr);tmr=setTimeout(push,700)};
 async function pull(force){
- const r=await sb.from("taskflow_state").select("data,rev").eq("id","main").maybeSingle();
- if(r.error||!r.data||(!force&&r.data.rev<=REV))return;
- REV=r.data.rev;S.projects=norm((r.data.data||{}).projects);
- if(S.open&&!S.projects.some(p=>p.id===S.open)){S.open=null;S.view="dash"}
+ let rows;try{rows=await Promise.all(TB.map(all))}catch(e){return}
+ const ps=norm(unflat(rows)),m=maps(flat(ps));if(!force&&same(m,BASE))return;
+ S.projects=ps;BASE=m;if(S.open&&!S.projects.some(p=>p.id===S.open)){S.open=null;S.view="dash"}
  LS.set("taskflow",JSON.stringify(S));keep(()=>{})}
 function poll(){if(!ME||pushing||pend||document.hidden||/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement||{}).tagName))return;pull(false)}
+function live(){if(!sb.channel)return;const ch=sb.channel("tf"),rt=()=>{clearTimeout(rtm);rtm=setTimeout(poll,600)};TB.forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},rt));ch.subscribe()}
 
 /* ---------- sidebar user box, password, team ---------- */
-function userBox(){const b=document.createElement("div");b.className="usr";
- b.innerHTML=`<div class="uc"><span class="av" style="background:var(--ac)">${h((ME.full_name||ME.email||"?").slice(0,2).toUpperCase())}</span><div><b>${h(ME.full_name||ME.email)}</b><small>${h(ROLE[ME.role])}</small></div></div><div class="ub">${ME.role==="admin"?'<button class="btn" id="ut">Team &amp; access</button>':""}<button class="btn" id="up">Password</button><button class="btn" id="uo">Sign out</button></div>`;
- $a("aside").appendChild(b);$a("#uo").onclick=()=>out();$a("#up").onclick=pwDialog;if($a("#ut"))$a("#ut").onclick=team;
- if(!canEdit()){const n=$a("#newb");if(n)n.hidden=true}}
-function pwDialog(){const o=dlg(`<h2>Change password</h2><div id="dm"></div><label>New password<input id="d1" type="password" autocomplete="new-password"></label><label>Repeat password<input id="d2" type="password" autocomplete="new-password"></label><div class="ub"><button class="btn" id="dc">Cancel</button><button class="btn p" id="ds">Update</button></div>`);
+/* ---------- avatars (photo, or initials by default) ---------- */
+const hue=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7);
+const initials=u=>{const n=(u.full_name||u.email||"?").split("@")[0].split(/[\s._-]+/).filter(Boolean);return(((n[0]||"?")[0])+(n.length>1?n[n.length-1][0]:(n[0]||"").slice(1,2))).toUpperCase()};
+const OKIMG=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+function ava(u,c){const n=u.full_name||u.email||"?";return u.avatar&&OKIMG.test(u.avatar)?`<img class="pf ${c||""}" src="${u.avatar}" alt="${h(n)}">`:`<span class="pf ${c||""}" style="--h:${hue(n)}" aria-label="${h(n)}">${h(initials(u))}</span>`}
+function fileToAvatar(f){return new Promise((ok,no)=>{if(!f||!/^image\/(jpeg|png|webp)$/.test(f.type))return no("Choose a JPG, PNG or WebP image.");if(f.size>8e6)return no("That image is too large (max 8 MB).");
+ const r=new FileReader();r.onerror=()=>no("Could not read that file.");r.onload=()=>{const im=new Image();im.onerror=()=>no("Could not open that image.");
+  im.onload=()=>{const s=Math.min(im.width,im.height),c=document.createElement("canvas");c.width=c.height=192;const x=c.getContext("2d");if(!x)return no("Your browser cannot resize images.");
+   x.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,192,192);const d=c.toDataURL("image/jpeg",.85);d.length>120000?no("That image is too detailed. Try another one."):ok(d)};im.src=r.result};r.readAsDataURL(f)})}
+
+/* ---------- settings menu (sidebar) ---------- */
+const GEAR='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+const IC2={pf:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',tm:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M17 4.5a3.5 3.5 0 0 1 0 7M22 20a7 7 0 0 0-4-6.3"/>',pw:'<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',tp:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',ex:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',so:'<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>'};
+let MN=null;
+function menuClose(){if(MN){MN.remove();MN=null}const b=$a("#us");if(b)b.setAttribute("aria-expanded","false")}
+function menuOpen(){menuClose();const b=$a("#us"),r=b.getBoundingClientRect(),it=[["pf","Profile"],...(ME.role==="admin"?[["tm","Team & Access"]]:[]),["pw","Change Password"],["tp","Manage Templates"],["ex","Export Backup"],["so","Sign Out"]];
+ MN=document.createElement("div");MN.className="umenu";MN.setAttribute("role","menu");MN.style.left=Math.max(8,Math.min(r.left,innerWidth-248))+"px";MN.style.bottom=(innerHeight-r.top+10)+"px";
+ MN.innerHTML=`<div class="uh">${ava(ME,"lg")}<div><b>${h(ME.full_name||ME.email)}</b><small>${h(ME.email||"")}</small></div></div>`+it.map(([k,l])=>`${k==="so"?"<hr>":""}<button role="menuitem" class="mi${k==="so"?" dg":""}" data-m="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC2[k]}</svg>${h(l)}</button>`).join("");
+ document.body.appendChild(MN);b.setAttribute("aria-expanded","true");
+ MN.onclick=e=>{const m=e.target.closest("[data-m]");if(!m)return;menuClose();({pf:profile,tm:team,pw:pwDialog,tp:tplManager,ex:exportBackup,so:()=>out()})[m.dataset.m]()};
+ const f=MN.querySelector(".mi");if(f)f.focus({preventScroll:true})}
+document.addEventListener("click",e=>{if(MN&&!e.target.closest(".umenu,#us"))menuClose()});
+addEventListener("keydown",e=>{if(e.key==="Escape"&&MN){menuClose();const b=$a("#us");if(b)b.focus()}});
+function userBox(){const o=$a(".usr");if(o)o.remove();const b=document.createElement("div");b.className="usr";
+ b.innerHTML=`<div class="uc">${ava(ME)}<div><b>${h(ME.full_name||ME.email)}</b><small>${h(ROLE[ME.role])}</small></div></div><button class="btn usb" id="us" aria-haspopup="menu" aria-expanded="false">${GEAR}<span>Settings</span><svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`;
+ $a("aside").appendChild(b);$a("#us").onclick=()=>MN?menuClose():menuOpen();if(!canEdit()){const n=$a("#newb");if(n)n.hidden=true}}
+function profile(){let av=ME.avatar||null;const o=dlg(`<h2>Profile</h2><div id="dm"></div><div class="pfx"><div id="pv"></div><div><button class="btn" id="pu">Upload Photo</button><button class="btn" id="pr">Remove Photo</button><p class="sub">JPG, PNG or WebP. Without a photo, your initials are shown.</p></div></div><label>Display Name<input id="pn" maxlength="80" autocomplete="name"></label><div class="ub"><button class="btn" id="dc">Cancel</button><button class="btn p" id="ds">Save</button></div><input type="file" id="pfile" accept="image/jpeg,image/png,image/webp" hidden>`);
+ const q=s=>o.querySelector(s),m=(t,ok)=>{const x=q("#dm");x.textContent=t;x.className=ok?"ok":"er"},draw=()=>{q("#pv").innerHTML=ava({...ME,avatar:av,full_name:q("#pn").value||ME.full_name},"xl")};
+ q("#pn").value=ME.full_name||"";draw();q("#pn").oninput=()=>{if(!av)draw()};
+ q("#pu").onclick=()=>q("#pfile").click();q("#pr").onclick=()=>{av=null;draw()};
+ q("#pfile").onchange=async e=>{try{av=await fileToAvatar(e.target.files[0]);draw();m("")}catch(x){m(String(x))}};
+ q("#dc").onclick=()=>o.remove();
+ q("#ds").onclick=async()=>{const n=q("#pn").value.trim();if(!n)return m("Enter your display name.");const {error}=await sb.rpc("tf_set_my_profile",{p_name:n,p_avatar:av});if(error)return m("Could not save your profile. Run the latest supabase_setup.sql first.");ME={...ME,full_name:n,avatar:av};userBox();toast("Profile updated.");o.remove()}}
+function exportBackup(){try{const b=new Blob([JSON.stringify({exported:new Date().toISOString(),projects:S.projects},null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`taskflow-backup-${TD}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast("Backup downloaded.")}catch(e){toast("Could not create the backup.")}}
+
+/* ---------- templates (shared, stored in Supabase) ---------- */
+async function loadTpls(){try{const r=await sb.from("taskflow_templates").select("id,name,data").order("name");TPLS=r.error?[]:(r.data||[])}catch(e){TPLS=[]}fillTpl()}
+function saveTpl(id){const p=S.projects.find(x=>x.id===id);if(!p)return;
+ const o=dlg(`<h2>Save as Template</h2><p class="sub">Saves this project's phases, tasks and durations so you can start new projects from it.</p><div id="dm"></div><label>Template Name<input id="tn" maxlength="120"></label><label class="ck"><input type="checkbox" id="ti" checked> Include Assignees</label><div class="ub"><button class="btn" id="dc">Cancel</button><button class="btn p" id="ds">Save Template</button></div>`);
+ const q=s=>o.querySelector(s);q("#tn").value=p.name+" Template";q("#tn").select();q("#dc").onclick=()=>o.remove();
+ q("#ds").onclick=async()=>{const name=q("#tn").value.trim();if(!name)return;const inc=q("#ti").checked;
+  const P=p.phases.map(ph=>[ph.name,p.tasks.filter(t=>t.ph===ph.id).map(t=>[t.name,num(t.pDays||t.days,1),Math.max(0,diff(p.start,t.pStart||t.start)),inc?(t.asg||""):""])]);
+  const row={id:uid(),name,data:{p:P,z:p.z||0}},{error}=await sb.from("taskflow_templates").upsert(row,{onConflict:"id"});
+  if(error){const x=q("#dm");x.textContent="Could not save the template. Run the latest supabase_setup.sql first.";x.className="er";return}
+  TPLS.push(row);TPLS.sort((a,b)=>a.name.localeCompare(b.name));fillTpl();toast("Template saved. Choose it under New Project.");o.remove()}}
+function tplManager(){const o=dlg(`<h2>Manage Templates</h2><p class="sub">Templates are shared with everyone who can edit projects. Create one from any project with “Save as Template”.</p><div id="tl" class="tw"></div><div class="ub"><button class="btn" id="dc">Close</button></div>`);
+ const q=s=>o.querySelector(s),paint=()=>{q("#tl").innerHTML=TPLS.length?`<table class="dt"><thead><tr><th>Template</th><th class="n">Phases</th><th class="n">Tasks</th><th></th></tr></thead><tbody>${TPLS.map(t=>{const P=(t.data&&t.data.p)||[];return`<tr><td><b>${h(t.name)}</b></td><td class="n">${P.length}</td><td class="n">${P.reduce((a,x)=>a+((x[1]||[]).length),0)}</td><td class="n">${canEdit()?`<button class="btn" data-dt="${h(t.id)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`:'<p class="sub">No templates yet.</p>'};paint();
+ q("#dc").onclick=()=>o.remove();
+ q("#tl").onclick=async e=>{const b=e.target.closest("[data-dt]");if(!b||!confirm("Delete this template? Projects already created from it are not affected."))return;const {error}=await sb.from("taskflow_templates").delete().eq("id",b.dataset.dt);if(error)return toast("Could not delete that template.");TPLS=TPLS.filter(t=>t.id!==b.dataset.dt);fillTpl();paint()}}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-savetpl]");if(b&&ME&&canEdit()&&S.open)saveTpl(S.open)});
+async function team(){const o=dlg(`<h2>Team &amp; Access</h2><p class="sub">New users appear here after you create them in Supabase. Activate them and choose a role.</p><div id="tl" class="tw">Loading…</div><div class="ub"><button class="btn" id="dc">Close</button></div>`);
+ o.querySelector("#dc").onclick=()=>o.remove();
+ const {data,error}=await sb.from("taskflow_profiles").select("id,email,full_name,role,active,avatar").order("email");const box=o.querySelector("#tl");
+ if(error||!data)return box.textContent="Could not load users.";
+ box.innerHTML=`<table class="dt"><thead><tr><th>User</th><th>Role</th><th>Active</th></tr></thead><tbody>${data.map(u=>`<tr data-u="${h(u.id)}"><td><div class="tu">${ava(u,"sm")}<div><b>${h(u.full_name||"")}</b><div class="sub">${h(u.email)}</div></div></div></td><td><select ${u.id===ME.id?"disabled":""}>${Object.keys(ROLE).map(r=>`<option value="${r}"${u.role===r?" selected":""}>${h(ROLE[r])}</option>`).join("")}</select></td><td><input type="checkbox" ${u.active?"checked":""} ${u.id===ME.id?"disabled":""}></td></tr>`).join("")}</tbody></table>`;
+ box.onchange=async e=>{const tr=e.target.closest("tr[data-u]");if(!tr)return;const {error}=await sb.from("taskflow_profiles").update({role:tr.querySelector("select").value,active:tr.querySelector("input").checked}).eq("id",tr.dataset.u);toast(error?"Could not update that user.":"Saved.")}}
+
+function pwDialog(){const o=dlg(`<h2>Change Password</h2><div id="dm"></div><label>New Password<input id="d1" type="password" autocomplete="new-password"></label><label>Repeat Password<input id="d2" type="password" autocomplete="new-password"></label><div class="ub"><button class="btn" id="dc">Cancel</button><button class="btn p" id="ds">Update</button></div>`);
  const m=(t,ok)=>{const x=o.querySelector("#dm");x.textContent=t;x.className=ok?"ok":"er"};
  o.querySelector("#dc").onclick=()=>o.remove();
  o.querySelector("#ds").onclick=async()=>{const a=o.querySelector("#d1").value;if(a.length<CFG.minPassword)return m(`Use at least ${CFG.minPassword} characters.`);if(a!==o.querySelector("#d2").value)return m("Passwords do not match.");
   const {error}=await sb.auth.updateUser({password:a});if(error)return m("Could not update the password. Sign in again and retry.");m("Password updated.",1);setTimeout(()=>o.remove(),900)}}
-async function team(){const o=dlg(`<h2>Team &amp; access</h2><p class="sub">New users appear here after you create them in Supabase. Activate them and choose a role.</p><div id="tl" class="tw">Loading…</div><div class="ub"><button class="btn" id="dc">Close</button></div>`);
- o.querySelector("#dc").onclick=()=>o.remove();
- const {data,error}=await sb.from("taskflow_profiles").select("id,email,full_name,role,active").order("email");const box=o.querySelector("#tl");
- if(error||!data)return box.textContent="Could not load users.";
- box.innerHTML=`<table class="dt"><thead><tr><th>User</th><th>Role</th><th>Active</th></tr></thead><tbody>${data.map(u=>`<tr data-u="${h(u.id)}"><td><b>${h(u.full_name||"")}</b><div class="sub">${h(u.email)}</div></td><td><select ${u.id===ME.id?"disabled":""}>${Object.keys(ROLE).map(r=>`<option value="${r}"${u.role===r?" selected":""}>${h(ROLE[r])}</option>`).join("")}</select></td><td><input type="checkbox" ${u.active?"checked":""} ${u.id===ME.id?"disabled":""}></td></tr>`).join("")}</tbody></table>`;
- box.onchange=async e=>{const tr=e.target.closest("tr[data-u]");if(!tr)return;const {error}=await sb.from("taskflow_profiles").update({role:tr.querySelector("select").value,active:tr.querySelector("input").checked}).eq("id",tr.dataset.u);toast(error?"Could not update that user.":"Saved.")}}
 
 /* ---------- start ---------- */
-if(!window.supabase||CFG.url.includes("YOUR-PROJECT")){card(`<h2>Setup needed</h2><p class="sub">${window.supabase?"Open <b>auth.js</b> and paste your Supabase Project URL and anon key into <b>CFG</b>.":"The sign-in library could not be loaded. Check your internet connection and reload."}</p>`)}
+if(!window.supabase||CFG.url.includes("YOUR-PROJECT")){card(`<h2>Setup Needed</h2><p class="sub">${window.supabase?"Open <b>auth.js</b> and paste your Supabase Project URL and publishable key into <b>CFG</b>.":"The sign-in library could not be loaded. Check your internet connection and reload."}</p>`)}
 else{sb=supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY")recover()});
  sb.auth.getSession().then(({data})=>{if(/type=recovery/.test(location.hash))return;data.session?enter(data.session):login(tfNote())})}
