@@ -1,271 +1,1593 @@
-const COL=["#6366f1","#0ea5e9","#14b8a6","#f59e0b","#ec4899","#8b5cf6","#22c55e","#ef4444","#64748b"];
-const STATUS=["Not Started","In Progress","On Hold","At Risk","Completed"],PRI=["Low","Medium","High","Critical"],CT=["Commercial","Individual","Government","Non-Profit","Internal"];
-const SC={"Not Started":"#7c98b6","In Progress":"#3b82f6","On Hold":"#d97706","At Risk":"#dc2626","Completed":"#16a34a"};
-const BLANK=[["Phase 1",[["Task 1",3]]]];let TPLS=[];
-const DW=24,DAY=864e5,lcl=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"),TD=lcl(new Date());
-const $=s=>document.querySelector(s);
-const P=s=>Date.parse(s+"T00:00:00Z"),F=t=>new Date(t).toISOString().slice(0,10),addD=(s,n)=>F(P(s)+n*DAY),diff=(a,b)=>Math.round((P(b)-P(a))/DAY);
-const uid=()=>Math.random().toString(36).slice(2,9);
-const nextCode=()=>"PRJ-"+String(S.projects.reduce((m,p)=>{const k=/^PRJ-(\d+)$/.exec(p.code||"");return k?Math.max(m,+k[1]):m},0)+1).padStart(3,"0");
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fd=s=>new Date(P(s)).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
-const opts=(a,v)=>a.map(x=>`<option${x===v?" selected":""}>${x}</option>`).join("");
-let S={projects:[],view:"dash",open:null,tab:"overview",q:"",fs:""};
-const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-try{const r=LS.get("taskflow");if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
-if(!Array.isArray(S.projects))S.projects=[];
-function norm(a){a=(Array.isArray(a)?a:[]).filter(p=>p&&typeof p==="object"&&Array.isArray(p.tasks)&&Array.isArray(p.phases));
-a.forEach(p=>{if(!PRI.includes(p.pri))p.pri="Medium";if(!CT.includes(p.ctype))p.ctype="Commercial";if(!STATUS.includes(p.status))p.status="Not Started";if(!/^\d{4}-\d{2}-\d{2}$/.test(p.start||""))p.start=TD;p.tasks.forEach(t=>{t.days=Math.max(1,parseInt(t.days)||1);t.pct=Math.min(100,Math.max(0,parseInt(t.pct)||0));if(!/^\d{4}-\d{2}-\d{2}$/.test(t.start||""))t.start=p.start})});
-a.forEach(p=>p.tasks.forEach(t=>{if(!t.pStart){t.pStart=t.start;t.pDays=t.days}}));return a}
-S.projects=norm(S.projects);
-const save=()=>{LS.set("taskflow",JSON.stringify(S));if(window.onSave)onSave()};
-const cur=()=>S.projects.find(p=>p.id===S.open);
-const pS=t=>t.pStart||t.start,pD=t=>t.pDays||t.days,pE=t=>addD(pS(t),Math.max(1,pD(t))-1),end=t=>addD(t.start,Math.max(1,t.days)-1),tstat=t=>t.pct>=100?"Done":t.pct>0?"In Progress":"To Do",stOf=p=>p.status||"Not Started";
-const prog=p=>{const w=p.tasks.reduce((a,t)=>a+t.days,0)||1;return Math.round(p.tasks.reduce((a,t)=>a+t.days*t.pct,0)/w)};
-const span=p=>p.tasks.length?[p.tasks.reduce((m,t)=>t.start<m?t.start:m,p.tasks[0].start),p.tasks.reduce((m,t)=>end(t)>m?end(t):m,end(p.tasks[0]))]:[p.start,p.start];
-const phName=(p,id)=>(p.phases.find(x=>x.id===id)||{}).name||"";
-const curPhase=p=>{for(const ph of p.phases)if(p.tasks.some(t=>t.ph===ph.id&&t.pct<100))return ph.name;return p.tasks.length?"All phases complete":"—"};
-function autoStatus(p){if(["Not Started","In Progress","Completed"].includes(stOf(p))){const g=prog(p);p.status=g>=100?"Completed":g>0?"In Progress":"Not Started"}}
-const av=n=>n?`<span class="av" title="${esc(n)}" style="background:${COL[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%9]}">${esc(n.split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase())}</span>`:`<span class="av" style="background:var(--bd);color:var(--mu)">?</span>`;
-function mk(d,tpl){let c=d.start;const phases=[],tasks=[];((tpl&&tpl.p)||BLANK).forEach(([n,ts],i)=>{const id=uid();phases.push({id,name:n,color:COL[i%9]});ts.forEach(([tn,days,off,asg])=>{const s=off==null?c:addD(d.start,off);tasks.push({id:uid(),ph:id,name:tn,asg:asg||"",start:s,days,pStart:s,pDays:days,pct:0});if(off==null)c=addD(c,days)})});
- return{id:uid(),...d,z:(tpl&&tpl.z)||0,status:"Not Started",remarks:"",desc:"",phases,tasks}}
-S.projects.forEach(p=>p.tasks.forEach(t=>{if(!t.pStart){t.pStart=t.start;t.pDays=t.days}}));
+/* Taskflow — application logic (script.js)
+ *
+ * TABLE OF CONTENTS
+ *   1. Config & constants        colours, statuses, priorities, client types
+ *   2. Helpers                   dates, DOM, escaping, formatting
+ *   3. State & storage           app state (S), localStorage cache, data clean-up
+ *   4. Project logic             progress, status, schedule maths, project factory
+ *   5. Views                     5.1 Dashboard      5.2 Projects list   5.3 Overview tab
+ *                                5.4 Board tab      5.5 Gantt & Tasks   5.6 Schedule metrics
+ *                                5.7 Summary report 5.8 Report tab      5.9 Project page + Gantt toolbar
+ *   6. Rendering                 render(), sidebar, keeping scroll/focus on edits
+ *   7. Events                    clicks, typing, changes, board drag-and-drop, theme
+ *   8. Gantt Settings popover
+ *   9. Motion                    view/tab transitions, tab indicator, KPI count-up
+ *  10. Print engine              Print / Save PDF sheets
+ *  11. Drag to reorder           phases and tasks
+ *  12. New Project dialog
+ *  13. Start-up                  the first render is started by auth.js after sign-in
+ *
+ * Load order: script.js (this file) → auth.js (sign-in, Supabase sync, settings menu).
+ */
 
-const HC={"Complete":"#16a34a","On Track":"#3b82f6","Watch":"#d97706","Behind":"#dc2626"},HO={"Behind":0,"Watch":1,"On Track":2,"Complete":3};
-const IC={fo:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',tr:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',ck:'<path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',al:'<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',sh:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',ca:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'};
-const kx=(i,c,v,l,s,cl)=>`<div class="kx"><span class="ic" style="--c:${c}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC[i]}</svg></span><b${cl?` class="${cl}"`:""}>${v}</b><span>${l}</span><small>${s}</small></div>`;
-const donut=(d,c,sub)=>{const R=52,C=2*Math.PI*R,tot=d.reduce((a,x)=>a+x[1],0)||1;let o=0;return`<svg viewBox="0 0 140 140" class="dnt"><circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--bd)" stroke-width="12"/>${d.filter(x=>x[1]).map(x=>{const l=x[1]/tot*C,s=`<circle cx="70" cy="70" r="${R}" fill="none" stroke="${x[2]}" stroke-width="12" stroke-dasharray="${l} ${C-l}" stroke-dashoffset="${-o}" transform="rotate(-90 70 70)"><title>${x[0]}: ${x[1]}</title></circle>`;o+=l;return s}).join("")}<text x="70" y="68" text-anchor="middle" font-size="26" font-weight="600" fill="var(--tx)">${c}</text><text x="70" y="85" text-anchor="middle" font-size="10" fill="var(--mu)">${sub}</text></svg>`};
-const lgl=d=>`<div class="lgl">${d.map(x=>`<div><i style="background:${x[2]}"></i>${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`;
-const when=e=>{const d=diff(TD,e);return d<0?`${-d}d late`:d===0?"Today":d===1?"Tomorrow":"in "+d+"d"};
-function dash(){
- if(!S.projects.length)return`<div class="card hero"><h3>Welcome to Taskflow</h3><p class="sub">You have no projects yet. Start from a template and track phases, tasks and progress on a Gantt chart.</p><button class="btn p" id="newb2">+ Create Your First Project</button></div>`;
- const ps=S.projects,M=ps.map(met),n=ps.length,all=M.flatMap(m=>m.open.map(t=>({t,p:m.p}))),srt=(a,b)=>end(a.t)<end(b.t)?-1:1,od=all.filter(x=>end(x.t)<TD).sort(srt),
- act=M.filter(m=>m.act<100),beh=M.filter(m=>m.h==="Behind"),wat=M.filter(m=>m.h==="Watch"),avg=Math.round(M.reduce((a,m)=>a+m.act,0)/n),avp=Math.round(M.reduce((a,m)=>a+m.pl,0)/n),dv=avg-avp,
- tt=ps.reduce((a,p)=>a+p.tasks.length,0),up=all.filter(x=>end(x.t)>=TD).sort(srt),d14=up.filter(x=>end(x.t)<=addD(TD,14)),odp=new Set(od.map(x=>x.p.id)).size,
- sc=STATUS.map(s=>[s,ps.filter(p=>stOf(p)===s).length,SC[s]]),hs=["Behind","Watch","On Track","Complete"].map(h=>[h,M.filter(m=>m.h===h).length,HC[h]]);
- const wl={};all.forEach(({t})=>{const k=t.asg||"Unassigned",o=wl[k]||(wl[k]={n:0,od:0});o.n++;if(end(t)<TD)o.od++});
- const wr=Object.entries(wl).sort((a,b)=>b[1].n-a[1].n).slice(0,8),wm=Math.max(1,...wr.map(x=>x[1].n));
- const bs=m=>m.p.tasks.length?m.p.tasks.reduce((a,t)=>pS(t)<a?pS(t):a,pS(m.p.tasks[0])):m.s0,ds=M.flatMap(m=>[m.s0,bs(m),m.e0,m.pf]).concat(TD),lo=addD(ds.reduce((a,b)=>a<b?a:b),-2),hi=addD(ds.reduce((a,b)=>a>b?a:b),2),R=Math.max(1,diff(lo,hi)),X=d=>(diff(lo,d)/R*100).toFixed(2);
- let lx=-99,tk="",tg="",c=(a=>Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+1,1))(new Date(P(lo)));
- while(c<=P(hi)){const x=X(F(c)),dd=new Date(c);tg+=`<b class="mgl" style="left:${x}%"></b>`;if(+x-lx>=7||!tk){lx=+x;tk+=`<span style="left:${x}%">${dd.toLocaleDateString("en-US",dd.getUTCMonth()===0?{month:"short",year:"2-digit",timeZone:"UTC"}:{month:"short",timeZone:"UTC"})}</span>`}c=Date.UTC(dd.getUTCFullYear(),dd.getUTCMonth()+1,1)}
- const tdl=`<b class="td2" style="left:${X(TD)}%"></b>`,h=new Date().getHours(),hl=beh.length||od.length?`${beh.length} project${beh.length===1?"":"s"} behind plan and ${od.length} overdue task${od.length===1?"":"s"} need attention.`:"All projects are on track. Nothing overdue.";
- const hp=[...M].sort((a,b)=>HO[a.h]-HO[b.h]||(a.e0<b.e0?-1:1)).slice(0,10);
- return`<div class="dsh"><div class="db-h"><div><h2>Good ${h<12?"morning":h<18?"afternoon":"evening"}</h2><p>${new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"})} · ${hl}</p></div><div class="ba"><button class="btn" data-nav="summary">Summary Report</button><button class="btn p" id="newb2">+ New Project</button></div></div>
- <div class="k6">${kx("fo","#6366f1",act.length,"Active Projects",`${n} total · ${n-act.length} completed`)}${kx("tr","#16a34a",avg+"%","Portfolio Progress",`Plan ${avp}% · <span class="${dv<0?"dw":"up"}">${dv>=0?"▲ +":"▼ "}${dv} pts</span>`)}${kx("ck","#3b82f6",all.length,"Open Tasks",`${tt-all.length} of ${tt} complete (${tt?Math.round((tt-all.length)/tt*100):0}%)`)}${kx("al","#dc2626",od.length,"Overdue Tasks",od.length?`across ${odp} project${odp>1?"s":""}`:"All clear",od.length?"od":"")}${kx("sh","#d97706",beh.length,"Behind Plan",`${wat.length} on watch · ${M.filter(m=>m.h==="On Track").length} on track`,beh.length?"od":"")}${kx("ca","#8b5cf6",d14.length,"Due in 14 Days",up.length?"Next: "+fd(end(up[0].t)):"Nothing upcoming")}</div>
- <div class="g3"><div class="card"><div class="ch"><h3>Projects by Status</h3></div><div class="dnw">${donut(sc,n,"projects")}${lgl(sc)}</div></div><div class="card"><div class="ch"><h3>Schedule Health</h3></div><div class="dnw">${donut(hs,n,"projects")}${lgl(hs)}</div></div>
- <div class="card"><div class="ch"><h3>Team Workload</h3><span class="sub">Open Tasks</span></div>${wr.map(([k,o])=>`<div class="wr"><span title="${esc(k)}">${esc(k.length>16?k.slice(0,15)+"…":k)}</span><div class="pb"><i style="width:${(o.n-o.od)/wm*100}%;background:var(--ac)"></i><i style="width:${o.od/wm*100}%;background:#dc2626"></i></div><b>${o.n}${o.od?` <span class="od">·${o.od}</span>`:""}</b></div>`).join("")||'<p class="sub">Nothing assigned yet.</p>'}<div class="lg" style="margin:8px 0 0"><span><i style="background:var(--ac)"></i>Open</span><span><i style="background:#dc2626"></i>Overdue</span></div></div></div>
- <div class="card"><div class="ch"><h3>Project Health</h3><a data-nav="proj">View All Projects →</a></div><div class="tw"><table class="dt rt"><thead><tr><th>Project</th><th>Owner</th><th>Current Phase</th><th>Progress (Actual vs Plan)</th><th class="n">SPI</th><th>Due</th><th class="n">Overdue</th><th>Health</th></tr></thead><tbody>${hp.map(m=>`<tr data-o="${m.p.id}"><td><b>${esc(m.p.name)}</b><div class="sub">${esc(m.p.client||m.p.code)}</div></td><td>${av(m.p.owner)} ${esc(m.p.owner||"—")}</td><td>${esc(curPhase(m.p))}</td><td><div class="pb mk"><i style="width:${m.act}%;background:${HC[m.h]}"></i><u style="left:${m.pl}%" title="Planned ${m.pl}%"></u></div><span class="sub">${m.act}% / ${m.pl}% planned</span></td><td class="n ${m.spi!=null&&m.spi<.9?"od":""}">${m.spi==null?"–":m.spi.toFixed(2)}</td><td>${fd(m.e0)}${m.vf>0?`<div class="od sub">+${m.vf}d vs baseline</div>`:""}</td><td class="n ${m.od.length?"od":""}">${m.od.length}</td><td><span class="fl" data-f="${m.h}">${m.h}</span></td></tr>`).join("")}</tbody></table></div></div>
- <div class="g2"><div class="card"><div class="ch"><h3>Needs Attention · Overdue</h3><span class="sub">${od.length} total</span></div>${od.slice(0,6).map(x=>`<div class="li" data-o="${x.p.id}" style="cursor:pointer">${av(x.t.asg)}<div><b>${esc(x.t.name)}</b><br><small>${esc(x.p.name)} · ${esc(phName(x.p,x.t.ph))}</small></div><span class="fl" data-f="Overdue">${when(end(x.t))}</span></div>`).join("")||'<p class="sub">No overdue tasks. 🎉</p>'}</div>
- <div class="card"><div class="ch"><h3>Upcoming Deadlines</h3><span class="sub">${d14.length} in 14 days</span></div>${up.slice(0,6).map(x=>`<div class="li" data-o="${x.p.id}" style="cursor:pointer"><div class="dm" style="flex:none"><span>${new Date(P(end(x.t))).toLocaleDateString("en-US",{month:"short",timeZone:"UTC"})}<b>${new Date(P(end(x.t))).getUTCDate()}</b></span></div><div><b>${esc(x.t.name)}</b><br><small>${esc(x.p.name)} · ${esc(x.t.asg||"Unassigned")}</small></div><span class="sub">${when(end(x.t))}</span></div>`).join("")||'<p class="sub">No upcoming deadlines.</p>'}</div></div>
- <div class="card"><div class="ch"><h3>Portfolio Timeline</h3><span class="lg" style="margin:0"><span><i style="background:#3b82f6"></i>On Track</span><span><i style="background:#d97706"></i>Watch</span><span><i style="background:#dc2626"></i>Behind</span><span><i style="background:#16a34a"></i>Complete</span><span><i class="g"></i>Baseline</span></span></div><div class="tmr tmh"><span></span><div class="trk">${tk}</div></div>${[...M].sort((a,b)=>a.s0<b.s0?-1:1).map(m=>{const b=bs(m);return`<div class="tmr" data-o="${m.p.id}"><div class="tn2" title="${esc(m.p.name)}">${esc(m.p.name)}</div><div class="trk">${tg}${tdl}<div class="bl" style="left:${X(b)}%;width:${Math.max(1,X(m.pf)-X(b))}%"></div><div class="ab" style="left:${X(m.s0)}%;width:${Math.max(1.2,X(m.e0)-X(m.s0))}%;color:${HC[m.h]}" title="${esc(m.p.name)} · ${m.act}%"><i style="width:${m.act}%"></i></div></div></div>`}).join("")}</div></div>`}
-const prow=()=>S.projects.filter(p=>(!S.fs||stOf(p)===S.fs)&&[p.name,p.client,p.code,p.owner].join(" ").toLowerCase().includes(S.q.toLowerCase())).map(p=>`<tr class="row" data-o="${p.id}"><td><b>${esc(p.name)}</b><div class="sub">${esc(p.code)}</div></td><td>${esc(p.client||"—")}<div class="sub">${esc(p.ctype||"")}</div></td><td>${av(p.owner)} ${esc(p.owner||"—")}</td><td><div class="pw"><div class="pb"><i style="width:${prog(p)}%"></i></div><b>${prog(p)}%</b></div></td><td>${esc(curPhase(p))}</td><td><select class="pill" data-s="${p.pri}" data-hid="${p.id}" data-pf="pri">${opts(PRI,p.pri)}</select></td><td><select class="pill" data-s="${stOf(p)}" data-hid="${p.id}" data-pf="status">${opts(STATUS,stOf(p))}</select></td><td>${fd(span(p)[1])}</td><td><input data-hid="${p.id}" data-pf="remarks" value="${esc(p.remarks)}" placeholder="Add remarks…"></td><td><button class="dl" data-del="${p.id}" title="Delete">✕</button></td></tr>`).join("")||`<tr><td colspan="10" class="emp">No projects found. Create one with “New Project”.</td></tr>`;
-const plist=()=>`<div class="tool"><input id="q" placeholder="Search projects, clients, owners…" value="${esc(S.q)}"><select id="fs"><option value="">All Statuses</option>${opts(STATUS,S.fs)}</select></div><div class="gw"><table class="lt"><thead><tr><th>Project</th><th>Client</th><th>Owner</th><th>Progress</th><th>Current Phase</th><th>Priority</th><th>Status</th><th>Due</th><th>Remarks</th><th></th></tr></thead><tbody id="pl">${prow()}</tbody></table></div>`;
+/* ======================================================================
+   1. CONFIG & CONSTANTS
+   ====================================================================== */
 
-function overview(p){return`<div class="card"><h3>Project Details</h3><div class="fg"><div><label>Project Name</label><input data-pf="name" value="${esc(p.name)}"></div><div><label>Project ID</label><input data-pf="code" value="${esc(p.code)}"></div><div><label>Client/Customer</label><input data-pf="client" value="${esc(p.client)}"></div><div><label>Client Type</label><select data-pf="ctype">${opts(CT,p.ctype)}</select></div><div><label>Project Owner</label><input data-pf="owner" value="${esc(p.owner)}"></div><div><label>Remarks</label><input data-pf="remarks" value="${esc(p.remarks)}"></div><div class="w"><label>Description</label><textarea rows="3" data-pf="desc">${esc(p.desc)}</textarea></div></div></div>
-<div class="card"><h3>Phase Progress</h3>${p.phases.map(ph=>{const ts=p.tasks.filter(t=>t.ph===ph.id),w=ts.reduce((a,t)=>a+t.days,0)||1,g=Math.round(ts.reduce((a,t)=>a+t.days*t.pct,0)/w);return`<div class="br" style="grid-template-columns:200px 1fr 40px"><span>${esc(ph.name)}</span><div class="pb"><i style="width:${g}%;background:${ph.color}"></i></div><b>${g}%</b></div>`}).join("")}</div>`}
-function board(p){const dl=t=>{if(t.pct>=100)return"Done · "+fd(end(t));if(t.pct===0&&t.start>TD)return"Starts "+fd(t.start);const d=diff(TD,end(t));return d<0?`<span class="od">${-d} day${d<-1?"s":""} overdue</span>`:d===0?"Due Today":d===1?"Due Tomorrow":d+" days left"},
- cols=[["New Task",t=>t.pct===0&&t.start<=TD],["Scheduled",t=>t.pct===0&&t.start>TD],["In Progress",t=>t.pct>0&&t.pct<100],["Completed",t=>t.pct>=100]];
- return`<div class="kb">${cols.map(([c,f])=>{const ts=p.tasks.filter(f);return`<div class="kc" data-drop="${c}"><h4>${c}<span>${ts.length}</span></h4>${ts.map(t=>{const ph=p.phases.find(x=>x.id===t.ph);return`<div class="kd${t.pct>=100?" dn":""}" draggable="true" data-drag="${t.id}" style="--cc:${ph?ph.color:"var(--ac)"}"><div class="kt">${av(t.asg)}<b>${esc(t.name)}</b></div>${ph&&t.pct<100?`<span class="tag">${esc(ph.name)}</span>`:""}<div class="kf"><span>${dl(t)}</span><span>${t.pct>0?"✓ "+t.pct+"%":""}</span></div></div>`}).join("")||'<p class="sub ke">No tasks</p>'}</div>`}).join("")}</div>`}
-const vc=t=>{const v=diff(pE(t),end(t));return`<td><input type="date" data-f="pStart" value="${pS(t)}"></td><td><input type="number" min="1" data-f="pDays" value="${pD(t)}"></td><td class="${v>0?"od":""}">${v>0?"+"+v+"d late":v<0?Math.abs(v)+"d early":"On Plan"}</td>`};
-const bars=(t,ph,rs,PL)=>{const e=end(t),pe=pE(t),os=pe<t.start?t.start:addD(pe,1),ov=e>=os?`<b class="ov" style="left:${diff(t.start,os)*DW}px;width:${(diff(os,e)+1)*DW}px"></b>`:"";
- return(PL?`<div class="bar pl" title="Planned: ${fd(pS(t))} – ${fd(pe)}" style="left:${diff(rs,pS(t))*DW}px;width:${pD(t)*DW}px"></div>`:"")+`<div class="bar" title="${esc(t.name)}" style="left:${diff(rs,t.start)*DW}px;width:${t.days*DW}px;background:${ph.color}"><i style="width:${t.pct}%"></i>${ov}</div>`};
-function gantt(p){
- const[s0,e0]=span(p),a0=p.tasks.reduce((m,t)=>pS(t)<m?pS(t):m,s0),b0=p.tasks.reduce((m,t)=>pE(t)>m?pE(t):m,e0),rs=addD(a0,-3),PL=S.showPlan!==false,AC=S.showAct!==false,LW=586+(PL?286:0)+(AC?338:0),n=diff(rs,addD(b0,7))+1,tw=n*DW,names=[...new Set(S.projects.flatMap(x=>x.tasks.map(t=>t.asg)).filter(Boolean))];
- let wk="";for(let i=0;i<n;i+=7)wk+=`<div class="wk" style="left:${i*DW}px;width:${7*DW}px">${new Date(P(addD(rs,i))).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"})}</div>`;
- const x=diff(rs,TD),tl=x>=0&&x<n?`<div class="today" style="left:${x*DW+DW/2}px"></div>`:"";let rows="";
- p.phases.forEach((ph,pi)=>{const ts=p.tasks.filter(t=>t.ph===ph.id);let sb="",g=0;
-  if(ts.length){const s=ts.reduce((m,t)=>t.start<m?t.start:m,ts[0].start),e=ts.reduce((m,t)=>end(t)>m?end(t):m,end(ts[0]));sb=`<div class="bar sum" style="left:${diff(rs,s)*DW}px;width:${(diff(s,e)+1)*DW}px;background:${ph.color}"></div>`;{const pe=ts.reduce((m,t)=>pE(t)>m?pE(t):m,pE(ts[0])),os=pe<s?s:addD(pe,1);if(e>=os)sb+=`<div class="bar sum" style="left:${diff(rs,os)*DW}px;width:${(diff(os,e)+1)*DW}px;background:#dc2626;opacity:1"></div>`}g=Math.round(ts.reduce((a,t)=>a+t.days*t.pct,0)/ts.reduce((a,t)=>a+t.days,0))}
-  rows+=`<tr class="ph" data-ph="${ph.id}"><td class="s"><span class="dg" draggable="true" data-dp="${ph.id}" title="Drag to reorder phase">⋮⋮</span><span class="num">${pi+(p.z?0:1)}</span><input class="pn" data-phf="${ph.id}" value="${esc(ph.name)}"><span class="pp">${g}%</span><button class="dl" data-rmph="${ph.id}" title="Delete phase">✕</button></td>${"<td></td>".repeat(3+(PL?3:0)+(AC?3:0))}<td class="tl"><div class="lane">${sb}${tl}</div></td></tr>`;
-  ts.forEach((t,ti)=>{rows+=`<tr data-t="${t.id}"><td class="s"><span class="dg" draggable="true" data-dt="${t.id}" title="Drag to reorder task">⋮⋮</span><span class="num">${pi+(p.z?0:1)}.${ti+1}</span><input class="tn" data-f="name" value="${esc(t.name)}"></td><td><input data-f="asg" list="nm" value="${esc(t.asg)}" placeholder="Assign…"></td>${PL?vc(t):""}${AC?`<td><input type="date" data-f="start" value="${t.start}"></td><td><input type="number" min="1" data-f="days" value="${t.days}"></td><td><input type="date" data-f="end" value="${end(t)}"></td>`:""}<td><input type="number" min="0" max="100" data-f="pct" value="${t.pct}"></td><td><button class="dl" data-rm="${t.id}" title="Remove">✕</button></td><td class="tl"><div class="lane">${bars(t,ph,rs,PL)}${tl}</div></td></tr>`});rows+=`<tr class="addr" data-adds="${ph.id}"><td class="s"><button class="add" data-add="${ph.id}">+ Add Task</button></td>${"<td></td>".repeat(3+(PL?3:0)+(AC?3:0))}<td class="tl"><div class="lane">${tl}</div></td></tr>`});
- return`<div class="phd"><div class="pt"><h2>${esc(p.name)}</h2><span class="ps">Project Schedule<span class="pgn"></span></span></div><dl class="pm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client||"—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner||"—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Due</dt><dd>${fd(span(p)[1])}</dd></div><div><dt>Progress</dt><dd class="pgr"><span class="pbx"><i style="width:${prog(p)}%"></i></span>${prog(p)}%</dd></div><div><dt>Printed</dt><dd>${fd(TD)}</dd></div></dl></div><div class="lg"><span><i style="background:var(--ac)"></i>Actual</span><span><i class="g"></i>Planned Baseline</span><span><i style="background:#dc2626"></i>Beyond Planned End</span><span><i style="background:#dc2626;width:2px;height:12px;border-radius:0"></i>Today</span></div><datalist id="nm">${names.map(v=>`<option>${esc(v)}`).join("")}</datalist>
- <div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}"><table style="width:${LW+tw}px"><colgroup><col style="width:340px"><col style="width:150px">${PL?'<col style="width:130px"><col style="width:78px"><col style="width:78px">':""}${AC?'<col style="width:130px"><col style="width:78px"><col style="width:130px">':""}<col style="width:62px"><col style="width:34px"><col style="width:${tw}px"></colgroup><thead><tr><th class="s">Task</th><th>Assigned</th>${PL?"<th>Plan Start</th><th>Plan Days</th><th>Variance</th>":""}${AC?"<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>":""}<th>%</th><th></th><th class="tl"><div class="tlh">${wk}${tl}</div></th></tr></thead><tbody>${rows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`}
-function met(p){const ts=p.tasks,cl=v=>Math.max(0,Math.min(1,v)),pd=t=>Math.max(1,pD(t)),PW=ts.reduce((a,t)=>a+pd(t),0)||1,act=prog(p),pl=Math.round(ts.reduce((a,t)=>a+pd(t)*cl((diff(pS(t),TD)+1)/pd(t)),0)/PW*100),[s0,e0]=span(p),pf=ts.length?ts.reduce((m,t)=>pE(t)>m?pE(t):m,pE(ts[0])):e0,open=ts.filter(t=>t.pct<100),od=open.filter(t=>end(t)<TD);
- const spi=pl?act/pl:null,vf=diff(pf,e0);return{p,act,pl,spi,s0,e0,pf,vf,open,od,h:act>=100?"Complete":(spi!=null&&spi<.9)||od.length?"Behind":(spi!=null&&spi<1)||vf>0?"Watch":"On Track"}}
-function summary(){const ps=S.projects;if(!ps.length)return'<div class="card"><p class="sub">No projects yet. Create a project to generate the summary.</p></div>';
- const M=ps.map(met),n=ps.length,all=M.flatMap(m=>m.open.map(t=>({t,p:m.p}))),od=all.filter(x=>end(x.t)<TD),avg=Math.round(M.reduce((a,m)=>a+m.act,0)/n),avp=Math.round(M.reduce((a,m)=>a+m.pl,0)/n),
- act=M.filter(m=>m.act<100),beh=M.filter(m=>m.h==="Behind"),lt=M.filter(m=>m.vf>0&&m.act<100).sort((a,b)=>b.vf-a.vf),sc=STATUS.map(x=>[x,ps.filter(p=>stOf(p)===x).length]),mx=Math.max(1,...sc.map(x=>x[1])),
- s0=M.reduce((a,m)=>m.s0<a?m.s0:a,M[0].s0),e0=M.reduce((a,m)=>m.e0>a?m.e0:a,M[0].e0);
- const wl={};all.forEach(({t,p})=>{const k=t.asg||"Unassigned",o=wl[k]||(wl[k]={n:0,d:0,od:0,ps:new Set()});o.n++;o.d+=t.days;o.ps.add(p.id);if(end(t)<TD)o.od++});
- const wr=Object.entries(wl).sort((a,b)=>b[1].n-a[1].n).slice(0,10),late=[...od].sort((a,b)=>end(a.t)<end(b.t)?-1:1).slice(0,12),soon=M.filter(m=>m.act<100&&m.e0>=TD&&m.e0<=addD(TD,30));
- const ins=[`<b>${n}</b> project${n>1?"s":""}: ${act.length} active, ${n-act.length} completed. Average progress is <b>${avg}%</b> against <b>${avp}%</b> planned to date.`];
- if(beh.length)ins.push(`<b>${beh.length}</b> behind plan: ${beh.map(m=>esc(m.p.name)).join(", ")}.`);else ins.push("No active project is behind plan.");
- if(lt.length)ins.push(`<b>${lt.length}</b> finish${lt.length>1?"":"es"} later than baseline; the largest slip is ${esc(lt[0].p.name)} (+${lt[0].vf} days).`);
- if(od.length){const k=wr.slice().sort((a,b)=>b[1].od-a[1].od)[0];ins.push(`<b>${od.length}</b> overdue task${od.length>1?"s":""} across ${new Set(od.map(x=>x.p.id)).size} project${new Set(od.map(x=>x.p.id)).size>1?"s":""}${k&&k[1].od?`, most with ${esc(k[0])} (${k[1].od})`:""}.`)}
- if(soon.length)ins.push(`Due to finish within 30 days: ${soon.map(m=>esc(m.p.name)+" ("+fd(m.e0)+")").join(", ")}.`);
- const K=[[n,"Projects"],[act.length,"Active"],[avg+"%","Avg. Progress"],[avp+"%","Avg. Planned"],[beh.length,"Behind Plan",beh.length>0],[od.length,"Overdue Tasks",od.length>0]],fl=x=>`<span class="fl" data-f="${x}">${x}</span>`,rg=(a,b)=>fd(a)+" – "+fd(b);
- return`<div class="rpt sm"><div class="tool"><button class="btn p" id="prr">🖨 Print/Save PDF</button></div>
+const COL = [
+  "#6366f1",
+  "#0ea5e9",
+  "#14b8a6",
+  "#f59e0b",
+  "#ec4899",
+  "#8b5cf6",
+  "#22c55e",
+  "#ef4444",
+  "#64748b",
+];
+const STATUS = ["Not Started", "In Progress", "On Hold", "At Risk", "Completed"],
+  PRI = ["Low", "Medium", "High", "Critical"],
+  CT = ["Commercial", "Individual", "Government", "Non-Profit", "Internal"];
+const SC = {
+  "Not Started": "#7c98b6",
+  "In Progress": "#3b82f6",
+  "On Hold": "#d97706",
+  "At Risk": "#dc2626",
+  Completed: "#16a34a",
+};
+const BLANK = [["Phase 1", [["Task 1", 3]]]];
+let TPLS = [];
+/* ======================================================================
+   2. HELPERS
+   Dates, DOM shortcuts, escaping, formatting.
+   ====================================================================== */
+
+const DW = 24,
+  DAY = 864e5,
+  lcl = (d) =>
+    d.getFullYear() +
+    "-" +
+    String(d.getMonth() + 1).padStart(2, "0") +
+    "-" +
+    String(d.getDate()).padStart(2, "0"),
+  TD = lcl(new Date());
+const $ = (s) => document.querySelector(s);
+const P = (s) => Date.parse(s + "T00:00:00Z"),
+  F = (t) => new Date(t).toISOString().slice(0, 10),
+  addD = (s, n) => F(P(s) + n * DAY),
+  diff = (a, b) => Math.round((P(b) - P(a)) / DAY);
+const uid = () => Math.random().toString(36).slice(2, 9);
+const nextCode = () =>
+  "PRJ-" +
+  String(
+    S.projects.reduce((m, p) => {
+      const k = /^PRJ-(\d+)$/.exec(p.code || "");
+      return k ? Math.max(m, +k[1]) : m;
+    }, 0) + 1,
+  ).padStart(3, "0");
+const esc = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
+const fd = (s) =>
+  new Date(P(s)).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+const opts = (a, v) => a.map((x) => `<option${x === v ? " selected" : ""}>${x}</option>`).join("");
+/* ======================================================================
+   3. STATE & STORAGE
+   S holds the open project, filters and projects. The local copy is only a cache; Supabase is the source of truth (see auth.js).
+   ====================================================================== */
+
+let S = { projects: [], view: "dash", open: null, tab: "overview", q: "", fs: "" };
+const LS = {
+  get(k) {
+    try {
+      return localStorage.getItem(k);
+    } catch (e) {
+      return null;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, v);
+    } catch (e) {}
+  },
+};
+try {
+  const r = LS.get("taskflow");
+  if (r) S = Object.assign(S, JSON.parse(r));
+} catch (e) {}
+if (!Array.isArray(S.projects)) S.projects = [];
+function norm(a) {
+  a = (Array.isArray(a) ? a : []).filter(
+    (p) => p && typeof p === "object" && Array.isArray(p.tasks) && Array.isArray(p.phases),
+  );
+  a.forEach((p) => {
+    if (!PRI.includes(p.pri)) p.pri = "Medium";
+    if (!CT.includes(p.ctype)) p.ctype = "Commercial";
+    if (!STATUS.includes(p.status)) p.status = "Not Started";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(p.start || "")) p.start = TD;
+    p.tasks.forEach((t) => {
+      t.days = Math.max(1, parseInt(t.days) || 1);
+      t.pct = Math.min(100, Math.max(0, parseInt(t.pct) || 0));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(t.start || "")) t.start = p.start;
+    });
+  });
+  a.forEach((p) =>
+    p.tasks.forEach((t) => {
+      if (!t.pStart) {
+        t.pStart = t.start;
+        t.pDays = t.days;
+      }
+    }),
+  );
+  return a;
+}
+S.projects = norm(S.projects);
+const save = () => {
+  LS.set("taskflow", JSON.stringify(S));
+  if (window.onSave) onSave();
+};
+/* ======================================================================
+   4. PROJECT LOGIC
+   Progress, status, schedule maths and the project factory mk().
+   ====================================================================== */
+
+const cur = () => S.projects.find((p) => p.id === S.open);
+const pS = (t) => t.pStart || t.start,
+  pD = (t) => t.pDays || t.days,
+  pE = (t) => addD(pS(t), Math.max(1, pD(t)) - 1),
+  end = (t) => addD(t.start, Math.max(1, t.days) - 1),
+  tstat = (t) => (t.pct >= 100 ? "Done" : t.pct > 0 ? "In Progress" : "To Do"),
+  stOf = (p) => p.status || "Not Started";
+const prog = (p) => {
+  const w = p.tasks.reduce((a, t) => a + t.days, 0) || 1;
+  return Math.round(p.tasks.reduce((a, t) => a + t.days * t.pct, 0) / w);
+};
+const span = (p) =>
+  p.tasks.length
+    ? [
+        p.tasks.reduce((m, t) => (t.start < m ? t.start : m), p.tasks[0].start),
+        p.tasks.reduce((m, t) => (end(t) > m ? end(t) : m), end(p.tasks[0])),
+      ]
+    : [p.start, p.start];
+const phName = (p, id) => (p.phases.find((x) => x.id === id) || {}).name || "";
+const curPhase = (p) => {
+  for (const ph of p.phases) if (p.tasks.some((t) => t.ph === ph.id && t.pct < 100)) return ph.name;
+  return p.tasks.length ? "All phases complete" : "—";
+};
+function autoStatus(p) {
+  if (["Not Started", "In Progress", "Completed"].includes(stOf(p))) {
+    const g = prog(p);
+    p.status = g >= 100 ? "Completed" : g > 0 ? "In Progress" : "Not Started";
+  }
+}
+const av = (n) =>
+  n
+    ? `<span class="av" title="${esc(n)}" style="background:${COL[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 9]}">${esc(
+        n
+          .split(/\s+/)
+          .map((w) => w[0])
+          .slice(0, 2)
+          .join("")
+          .toUpperCase(),
+      )}</span>`
+    : `<span class="av" style="background:var(--bd);color:var(--mu)">?</span>`;
+function mk(d, tpl) {
+  let c = d.start;
+  const phases = [],
+    tasks = [];
+  ((tpl && tpl.p) || BLANK).forEach(([n, ts], i) => {
+    const id = uid();
+    phases.push({ id, name: n, color: COL[i % 9] });
+    ts.forEach(([tn, days, off, asg]) => {
+      const s = off == null ? c : addD(d.start, off);
+      tasks.push({
+        id: uid(),
+        ph: id,
+        name: tn,
+        asg: asg || "",
+        start: s,
+        days,
+        pStart: s,
+        pDays: days,
+        pct: 0,
+      });
+      if (off == null) c = addD(c, days);
+    });
+  });
+  return {
+    id: uid(),
+    ...d,
+    z: (tpl && tpl.z) || 0,
+    status: "Not Started",
+    remarks: "",
+    desc: "",
+    phases,
+    tasks,
+  };
+}
+S.projects.forEach((p) =>
+  p.tasks.forEach((t) => {
+    if (!t.pStart) {
+      t.pStart = t.start;
+      t.pDays = t.days;
+    }
+  }),
+);
+
+/* ======================================================================
+   5. VIEWS
+   Each view is a function that returns an HTML string for #app.
+   ====================================================================== */
+/* ---------- 5.1 Dashboard ---------- */
+
+const HC = { Complete: "#16a34a", "On Track": "#3b82f6", Watch: "#d97706", Behind: "#dc2626" },
+  HO = { Behind: 0, Watch: 1, "On Track": 2, Complete: 3 };
+const IC = {
+  fo: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  tr: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+  ck: '<path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
+  al: '<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+  sh: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  ca: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+};
+const kx = (i, c, v, l, s, cl) =>
+  `<div class="kx"><span class="ic" style="--c:${c}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC[i]}</svg></span><b${cl ? ` class="${cl}"` : ""}>${v}</b><span>${l}</span><small>${s}</small></div>`;
+const donut = (d, c, sub) => {
+  const R = 52,
+    C = 2 * Math.PI * R,
+    tot = d.reduce((a, x) => a + x[1], 0) || 1;
+  let o = 0;
+  return `<svg viewBox="0 0 140 140" class="dnt"><circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--bd)" stroke-width="12"/>${d
+    .filter((x) => x[1])
+    .map((x) => {
+      const l = (x[1] / tot) * C,
+        s = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${x[2]}" stroke-width="12" stroke-dasharray="${l} ${C - l}" stroke-dashoffset="${-o}" transform="rotate(-90 70 70)"><title>${x[0]}: ${x[1]}</title></circle>`;
+      o += l;
+      return s;
+    })
+    .join(
+      "",
+    )}<text x="70" y="68" text-anchor="middle" font-size="26" font-weight="600" fill="var(--tx)">${c}</text><text x="70" y="85" text-anchor="middle" font-size="10" fill="var(--mu)">${sub}</text></svg>`;
+};
+const lgl = (d) =>
+  `<div class="lgl">${d.map((x) => `<div><i style="background:${x[2]}"></i>${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`;
+const when = (e) => {
+  const d = diff(TD, e);
+  return d < 0 ? `${-d}d late` : d === 0 ? "Today" : d === 1 ? "Tomorrow" : "in " + d + "d";
+};
+function dash() {
+  if (!S.projects.length)
+    return `<div class="card hero"><h3>Welcome to Taskflow</h3><p class="sub">You have no projects yet. Start from a template and track phases, tasks and progress on a Gantt chart.</p><button class="btn p" id="newb2">+ Create Your First Project</button></div>`;
+  const ps = S.projects,
+    M = ps.map(met),
+    n = ps.length,
+    all = M.flatMap((m) => m.open.map((t) => ({ t, p: m.p }))),
+    srt = (a, b) => (end(a.t) < end(b.t) ? -1 : 1),
+    od = all.filter((x) => end(x.t) < TD).sort(srt),
+    act = M.filter((m) => m.act < 100),
+    beh = M.filter((m) => m.h === "Behind"),
+    wat = M.filter((m) => m.h === "Watch"),
+    avg = Math.round(M.reduce((a, m) => a + m.act, 0) / n),
+    avp = Math.round(M.reduce((a, m) => a + m.pl, 0) / n),
+    dv = avg - avp,
+    tt = ps.reduce((a, p) => a + p.tasks.length, 0),
+    up = all.filter((x) => end(x.t) >= TD).sort(srt),
+    d14 = up.filter((x) => end(x.t) <= addD(TD, 14)),
+    odp = new Set(od.map((x) => x.p.id)).size,
+    sc = STATUS.map((s) => [s, ps.filter((p) => stOf(p) === s).length, SC[s]]),
+    hs = ["Behind", "Watch", "On Track", "Complete"].map((h) => [
+      h,
+      M.filter((m) => m.h === h).length,
+      HC[h],
+    ]);
+  const wl = {};
+  all.forEach(({ t }) => {
+    const k = t.asg || "Unassigned",
+      o = wl[k] || (wl[k] = { n: 0, od: 0 });
+    o.n++;
+    if (end(t) < TD) o.od++;
+  });
+  const wr = Object.entries(wl)
+      .sort((a, b) => b[1].n - a[1].n)
+      .slice(0, 8),
+    wm = Math.max(1, ...wr.map((x) => x[1].n));
+  const bs = (m) =>
+      m.p.tasks.length ? m.p.tasks.reduce((a, t) => (pS(t) < a ? pS(t) : a), pS(m.p.tasks[0])) : m.s0,
+    ds = M.flatMap((m) => [m.s0, bs(m), m.e0, m.pf]).concat(TD),
+    lo = addD(
+      ds.reduce((a, b) => (a < b ? a : b)),
+      -2,
+    ),
+    hi = addD(
+      ds.reduce((a, b) => (a > b ? a : b)),
+      2,
+    ),
+    R = Math.max(1, diff(lo, hi)),
+    X = (d) => ((diff(lo, d) / R) * 100).toFixed(2);
+  let lx = -99,
+    tk = "",
+    tg = "",
+    c = ((a) => Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1))(new Date(P(lo)));
+  while (c <= P(hi)) {
+    const x = X(F(c)),
+      dd = new Date(c);
+    tg += `<b class="mgl" style="left:${x}%"></b>`;
+    if (+x - lx >= 7 || !tk) {
+      lx = +x;
+      tk += `<span style="left:${x}%">${dd.toLocaleDateString("en-US", dd.getUTCMonth() === 0 ? { month: "short", year: "2-digit", timeZone: "UTC" } : { month: "short", timeZone: "UTC" })}</span>`;
+    }
+    c = Date.UTC(dd.getUTCFullYear(), dd.getUTCMonth() + 1, 1);
+  }
+  const tdl = `<b class="td2" style="left:${X(TD)}%"></b>`,
+    h = new Date().getHours(),
+    hl =
+      beh.length || od.length
+        ? `${beh.length} project${beh.length === 1 ? "" : "s"} behind plan and ${od.length} overdue task${od.length === 1 ? "" : "s"} need attention.`
+        : "All projects are on track. Nothing overdue.";
+  const hp = [...M].sort((a, b) => HO[a.h] - HO[b.h] || (a.e0 < b.e0 ? -1 : 1)).slice(0, 10);
+  return `<div class="dsh"><div class="db-h"><div><h2>Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}</h2><p>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} · ${hl}</p></div><div class="ba"><button class="btn" data-nav="summary">Summary Report</button><button class="btn p" id="newb2">+ New Project</button></div></div>
+ <div class="k6">${kx("fo", "#6366f1", act.length, "Active Projects", `${n} total · ${n - act.length} completed`)}${kx("tr", "#16a34a", avg + "%", "Portfolio Progress", `Plan ${avp}% · <span class="${dv < 0 ? "dw" : "up"}">${dv >= 0 ? "▲ +" : "▼ "}${dv} pts</span>`)}${kx("ck", "#3b82f6", all.length, "Open Tasks", `${tt - all.length} of ${tt} complete (${tt ? Math.round(((tt - all.length) / tt) * 100) : 0}%)`)}${kx("al", "#dc2626", od.length, "Overdue Tasks", od.length ? `across ${odp} project${odp > 1 ? "s" : ""}` : "All clear", od.length ? "od" : "")}${kx("sh", "#d97706", beh.length, "Behind Plan", `${wat.length} on watch · ${M.filter((m) => m.h === "On Track").length} on track`, beh.length ? "od" : "")}${kx("ca", "#8b5cf6", d14.length, "Due in 14 Days", up.length ? "Next: " + fd(end(up[0].t)) : "Nothing upcoming")}</div>
+ <div class="g3"><div class="card"><div class="ch"><h3>Projects by Status</h3></div><div class="dnw">${donut(sc, n, "projects")}${lgl(sc)}</div></div><div class="card"><div class="ch"><h3>Schedule Health</h3></div><div class="dnw">${donut(hs, n, "projects")}${lgl(hs)}</div></div>
+ <div class="card"><div class="ch"><h3>Team Workload</h3><span class="sub">Open Tasks</span></div>${wr.map(([k, o]) => `<div class="wr"><span title="${esc(k)}">${esc(k.length > 16 ? k.slice(0, 15) + "…" : k)}</span><div class="pb"><i style="width:${((o.n - o.od) / wm) * 100}%;background:var(--ac)"></i><i style="width:${(o.od / wm) * 100}%;background:#dc2626"></i></div><b>${o.n}${o.od ? ` <span class="od">·${o.od}</span>` : ""}</b></div>`).join("") || '<p class="sub">Nothing assigned yet.</p>'}<div class="lg" style="margin:8px 0 0"><span><i style="background:var(--ac)"></i>Open</span><span><i style="background:#dc2626"></i>Overdue</span></div></div></div>
+ <div class="card"><div class="ch"><h3>Project Health</h3><a data-nav="proj">View All Projects →</a></div><div class="tw"><table class="dt rt"><thead><tr><th>Project</th><th>Owner</th><th>Current Phase</th><th>Progress (Actual vs Plan)</th><th class="n">SPI</th><th>Due</th><th class="n">Overdue</th><th>Health</th></tr></thead><tbody>${hp.map((m) => `<tr data-o="${m.p.id}"><td><b>${esc(m.p.name)}</b><div class="sub">${esc(m.p.client || m.p.code)}</div></td><td>${av(m.p.owner)} ${esc(m.p.owner || "—")}</td><td>${esc(curPhase(m.p))}</td><td><div class="pb mk"><i style="width:${m.act}%;background:${HC[m.h]}"></i><u style="left:${m.pl}%" title="Planned ${m.pl}%"></u></div><span class="sub">${m.act}% / ${m.pl}% planned</span></td><td class="n ${m.spi != null && m.spi < 0.9 ? "od" : ""}">${m.spi == null ? "–" : m.spi.toFixed(2)}</td><td>${fd(m.e0)}${m.vf > 0 ? `<div class="od sub">+${m.vf}d vs baseline</div>` : ""}</td><td class="n ${m.od.length ? "od" : ""}">${m.od.length}</td><td><span class="fl" data-f="${m.h}">${m.h}</span></td></tr>`).join("")}</tbody></table></div></div>
+ <div class="g2"><div class="card"><div class="ch"><h3>Needs Attention · Overdue</h3><span class="sub">${od.length} total</span></div>${
+   od
+     .slice(0, 6)
+     .map(
+       (x) =>
+         `<div class="li" data-o="${x.p.id}" style="cursor:pointer">${av(x.t.asg)}<div><b>${esc(x.t.name)}</b><br><small>${esc(x.p.name)} · ${esc(phName(x.p, x.t.ph))}</small></div><span class="fl" data-f="Overdue">${when(end(x.t))}</span></div>`,
+     )
+     .join("") || '<p class="sub">No overdue tasks. 🎉</p>'
+ }</div>
+ <div class="card"><div class="ch"><h3>Upcoming Deadlines</h3><span class="sub">${d14.length} in 14 days</span></div>${
+   up
+     .slice(0, 6)
+     .map(
+       (x) =>
+         `<div class="li" data-o="${x.p.id}" style="cursor:pointer"><div class="dm" style="flex:none"><span>${new Date(P(end(x.t))).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}<b>${new Date(P(end(x.t))).getUTCDate()}</b></span></div><div><b>${esc(x.t.name)}</b><br><small>${esc(x.p.name)} · ${esc(x.t.asg || "Unassigned")}</small></div><span class="sub">${when(end(x.t))}</span></div>`,
+     )
+     .join("") || '<p class="sub">No upcoming deadlines.</p>'
+ }</div></div>
+ <div class="card"><div class="ch"><h3>Portfolio Timeline</h3><span class="lg" style="margin:0"><span><i style="background:#3b82f6"></i>On Track</span><span><i style="background:#d97706"></i>Watch</span><span><i style="background:#dc2626"></i>Behind</span><span><i style="background:#16a34a"></i>Complete</span><span><i class="g"></i>Baseline</span></span></div><div class="tmr tmh"><span></span><div class="trk">${tk}</div></div>${[
+   ...M,
+ ]
+   .sort((a, b) => (a.s0 < b.s0 ? -1 : 1))
+   .map((m) => {
+     const b = bs(m);
+     return `<div class="tmr" data-o="${m.p.id}"><div class="tn2" title="${esc(m.p.name)}">${esc(m.p.name)}</div><div class="trk">${tg}${tdl}<div class="bl" style="left:${X(b)}%;width:${Math.max(1, X(m.pf) - X(b))}%"></div><div class="ab" style="left:${X(m.s0)}%;width:${Math.max(1.2, X(m.e0) - X(m.s0))}%;color:${HC[m.h]}" title="${esc(m.p.name)} · ${m.act}%"><i style="width:${m.act}%"></i></div></div></div>`;
+   })
+   .join("")}</div></div>`;
+}
+/* ---------- 5.2 Projects list ---------- */
+
+const prow = () =>
+  S.projects
+    .filter(
+      (p) =>
+        (!S.fs || stOf(p) === S.fs) &&
+        [p.name, p.client, p.code, p.owner].join(" ").toLowerCase().includes(S.q.toLowerCase()),
+    )
+    .map(
+      (p) =>
+        `<tr class="row" data-o="${p.id}"><td><b>${esc(p.name)}</b><div class="sub">${esc(p.code)}</div></td><td>${esc(p.client || "—")}<div class="sub">${esc(p.ctype || "")}</div></td><td>${av(p.owner)} ${esc(p.owner || "—")}</td><td><div class="pw"><div class="pb"><i style="width:${prog(p)}%"></i></div><b>${prog(p)}%</b></div></td><td>${esc(curPhase(p))}</td><td><select class="pill" data-s="${p.pri}" data-hid="${p.id}" data-pf="pri">${opts(PRI, p.pri)}</select></td><td><select class="pill" data-s="${stOf(p)}" data-hid="${p.id}" data-pf="status">${opts(STATUS, stOf(p))}</select></td><td>${fd(span(p)[1])}</td><td><input data-hid="${p.id}" data-pf="remarks" value="${esc(p.remarks)}" placeholder="Add remarks…"></td><td><button class="dl" data-del="${p.id}" title="Delete">✕</button></td></tr>`,
+    )
+    .join("") ||
+  `<tr><td colspan="10" class="emp">No projects found. Create one with “New Project”.</td></tr>`;
+const plist = () =>
+  `<div class="tool"><input id="q" placeholder="Search projects, clients, owners…" value="${esc(S.q)}"><select id="fs"><option value="">All Statuses</option>${opts(STATUS, S.fs)}</select></div><div class="gw"><table class="lt"><thead><tr><th>Project</th><th>Client</th><th>Owner</th><th>Progress</th><th>Current Phase</th><th>Priority</th><th>Status</th><th>Due</th><th>Remarks</th><th></th></tr></thead><tbody id="pl">${prow()}</tbody></table></div>`;
+
+/* ---------- 5.3 Overview tab ---------- */
+
+function overview(p) {
+  return `<div class="card"><h3>Project Details</h3><div class="fg"><div><label>Project Name</label><input data-pf="name" value="${esc(p.name)}"></div><div><label>Project ID</label><input data-pf="code" value="${esc(p.code)}"></div><div><label>Client/Customer</label><input data-pf="client" value="${esc(p.client)}"></div><div><label>Client Type</label><select data-pf="ctype">${opts(CT, p.ctype)}</select></div><div><label>Project Owner</label><input data-pf="owner" value="${esc(p.owner)}"></div><div><label>Remarks</label><input data-pf="remarks" value="${esc(p.remarks)}"></div><div class="w"><label>Description</label><textarea rows="3" data-pf="desc">${esc(p.desc)}</textarea></div></div></div>
+<div class="card"><h3>Phase Progress</h3>${p.phases
+    .map((ph) => {
+      const ts = p.tasks.filter((t) => t.ph === ph.id),
+        w = ts.reduce((a, t) => a + t.days, 0) || 1,
+        g = Math.round(ts.reduce((a, t) => a + t.days * t.pct, 0) / w);
+      return `<div class="br" style="grid-template-columns:200px 1fr 40px"><span>${esc(ph.name)}</span><div class="pb"><i style="width:${g}%;background:${ph.color}"></i></div><b>${g}%</b></div>`;
+    })
+    .join("")}</div>`;
+}
+/* ---------- 5.4 Board tab ---------- */
+
+function board(p) {
+  const dl = (t) => {
+      if (t.pct >= 100) return "Done · " + fd(end(t));
+      if (t.pct === 0 && t.start > TD) return "Starts " + fd(t.start);
+      const d = diff(TD, end(t));
+      return d < 0
+        ? `<span class="od">${-d} day${d < -1 ? "s" : ""} overdue</span>`
+        : d === 0
+          ? "Due Today"
+          : d === 1
+            ? "Due Tomorrow"
+            : d + " days left";
+    },
+    cols = [
+      ["New Task", (t) => t.pct === 0 && t.start <= TD],
+      ["Scheduled", (t) => t.pct === 0 && t.start > TD],
+      ["In Progress", (t) => t.pct > 0 && t.pct < 100],
+      ["Completed", (t) => t.pct >= 100],
+    ];
+  return `<div class="kb">${cols
+    .map(([c, f]) => {
+      const ts = p.tasks.filter(f);
+      return `<div class="kc" data-drop="${c}"><h4>${c}<span>${ts.length}</span></h4>${
+        ts
+          .map((t) => {
+            const ph = p.phases.find((x) => x.id === t.ph);
+            return `<div class="kd${t.pct >= 100 ? " dn" : ""}" draggable="true" data-drag="${t.id}" style="--cc:${ph ? ph.color : "var(--ac)"}"><div class="kt">${av(t.asg)}<b>${esc(t.name)}</b></div>${ph && t.pct < 100 ? `<span class="tag">${esc(ph.name)}</span>` : ""}<div class="kf"><span>${dl(t)}</span><span>${t.pct > 0 ? "✓ " + t.pct + "%" : ""}</span></div></div>`;
+          })
+          .join("") || '<p class="sub ke">No tasks</p>'
+      }</div>`;
+    })
+    .join("")}</div>`;
+}
+/* ---------- 5.5 Gantt & Tasks tab ---------- */
+
+const vc = (t) => {
+  const v = diff(pE(t), end(t));
+  return `<td><input type="date" data-f="pStart" value="${pS(t)}"></td><td><input type="number" min="1" data-f="pDays" value="${pD(t)}"></td><td class="${v > 0 ? "od" : ""}">${v > 0 ? "+" + v + "d late" : v < 0 ? Math.abs(v) + "d early" : "On Plan"}</td>`;
+};
+const bars = (t, ph, rs, PL) => {
+  const e = end(t),
+    pe = pE(t),
+    os = pe < t.start ? t.start : addD(pe, 1),
+    ov =
+      e >= os
+        ? `<b class="ov" style="left:${diff(t.start, os) * DW}px;width:${(diff(os, e) + 1) * DW}px"></b>`
+        : "";
+  return (
+    (PL
+      ? `<div class="bar pl" title="Planned: ${fd(pS(t))} – ${fd(pe)}" style="left:${diff(rs, pS(t)) * DW}px;width:${pD(t) * DW}px"></div>`
+      : "") +
+    `<div class="bar" title="${esc(t.name)}" style="left:${diff(rs, t.start) * DW}px;width:${t.days * DW}px;background:${ph.color}"><i style="width:${t.pct}%"></i>${ov}</div>`
+  );
+};
+function gantt(p) {
+  const [s0, e0] = span(p),
+    a0 = p.tasks.reduce((m, t) => (pS(t) < m ? pS(t) : m), s0),
+    b0 = p.tasks.reduce((m, t) => (pE(t) > m ? pE(t) : m), e0),
+    rs = addD(a0, -3),
+    PL = S.showPlan !== false,
+    AC = S.showAct !== false,
+    LW = 586 + (PL ? 286 : 0) + (AC ? 338 : 0),
+    n = diff(rs, addD(b0, 7)) + 1,
+    tw = n * DW,
+    names = [...new Set(S.projects.flatMap((x) => x.tasks.map((t) => t.asg)).filter(Boolean))];
+  let wk = "";
+  for (let i = 0; i < n; i += 7)
+    wk += `<div class="wk" style="left:${i * DW}px;width:${7 * DW}px">${new Date(P(addD(rs, i))).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</div>`;
+  const x = diff(rs, TD),
+    tl = x >= 0 && x < n ? `<div class="today" style="left:${x * DW + DW / 2}px"></div>` : "";
+  let rows = "";
+  p.phases.forEach((ph, pi) => {
+    const ts = p.tasks.filter((t) => t.ph === ph.id);
+    let sb = "",
+      g = 0;
+    if (ts.length) {
+      const s = ts.reduce((m, t) => (t.start < m ? t.start : m), ts[0].start),
+        e = ts.reduce((m, t) => (end(t) > m ? end(t) : m), end(ts[0]));
+      sb = `<div class="bar sum" style="left:${diff(rs, s) * DW}px;width:${(diff(s, e) + 1) * DW}px;background:${ph.color}"></div>`;
+      {
+        const pe = ts.reduce((m, t) => (pE(t) > m ? pE(t) : m), pE(ts[0])),
+          os = pe < s ? s : addD(pe, 1);
+        if (e >= os)
+          sb += `<div class="bar sum" style="left:${diff(rs, os) * DW}px;width:${(diff(os, e) + 1) * DW}px;background:#dc2626;opacity:1"></div>`;
+      }
+      g = Math.round(ts.reduce((a, t) => a + t.days * t.pct, 0) / ts.reduce((a, t) => a + t.days, 0));
+    }
+    rows += `<tr class="ph" data-ph="${ph.id}"><td class="s"><span class="dg" draggable="true" data-dp="${ph.id}" title="Drag to reorder phase">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}</span><input class="pn" data-phf="${ph.id}" value="${esc(ph.name)}"><span class="pp">${g}%</span><button class="dl" data-rmph="${ph.id}" title="Delete phase">✕</button></td>${"<td></td>".repeat(3 + (PL ? 3 : 0) + (AC ? 3 : 0))}<td class="tl"><div class="lane">${sb}${tl}</div></td></tr>`;
+    ts.forEach((t, ti) => {
+      rows += `<tr data-t="${t.id}"><td class="s"><span class="dg" draggable="true" data-dt="${t.id}" title="Drag to reorder task">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}.${ti + 1}</span><input class="tn" data-f="name" value="${esc(t.name)}"></td><td><input data-f="asg" list="nm" value="${esc(t.asg)}" placeholder="Assign…"></td>${PL ? vc(t) : ""}${AC ? `<td><input type="date" data-f="start" value="${t.start}"></td><td><input type="number" min="1" data-f="days" value="${t.days}"></td><td><input type="date" data-f="end" value="${end(t)}"></td>` : ""}<td><input type="number" min="0" max="100" data-f="pct" value="${t.pct}"></td><td><button class="dl" data-rm="${t.id}" title="Remove">✕</button></td><td class="tl"><div class="lane">${bars(t, ph, rs, PL)}${tl}</div></td></tr>`;
+    });
+    rows += `<tr class="addr" data-adds="${ph.id}"><td class="s"><button class="add" data-add="${ph.id}">+ Add Task</button></td>${"<td></td>".repeat(3 + (PL ? 3 : 0) + (AC ? 3 : 0))}<td class="tl"><div class="lane">${tl}</div></td></tr>`;
+  });
+  return `<div class="phd"><div class="pt"><h2>${esc(p.name)}</h2><span class="ps">Project Schedule<span class="pgn"></span></span></div><dl class="pm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Due</dt><dd>${fd(span(p)[1])}</dd></div><div><dt>Progress</dt><dd class="pgr"><span class="pbx"><i style="width:${prog(p)}%"></i></span>${prog(p)}%</dd></div><div><dt>Printed</dt><dd>${fd(TD)}</dd></div></dl></div><div class="lg"><span><i style="background:var(--ac)"></i>Actual</span><span><i class="g"></i>Planned Baseline</span><span><i style="background:#dc2626"></i>Beyond Planned End</span><span><i style="background:#dc2626;width:2px;height:12px;border-radius:0"></i>Today</span></div><datalist id="nm">${names.map((v) => `<option>${esc(v)}`).join("")}</datalist>
+ <div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}"><table style="width:${LW + tw}px"><colgroup><col style="width:340px"><col style="width:150px">${PL ? '<col style="width:130px"><col style="width:78px"><col style="width:78px">' : ""}${AC ? '<col style="width:130px"><col style="width:78px"><col style="width:130px">' : ""}<col style="width:62px"><col style="width:34px"><col style="width:${tw}px"></colgroup><thead><tr><th class="s">Task</th><th>Assigned</th>${PL ? "<th>Plan Start</th><th>Plan Days</th><th>Variance</th>" : ""}${AC ? "<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>" : ""}<th>%</th><th></th><th class="tl"><div class="tlh">${wk}${tl}</div></th></tr></thead><tbody>${rows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`;
+}
+/* ---------- 5.6 Schedule metrics (used by dashboard, summary and report) ---------- */
+
+function met(p) {
+  const ts = p.tasks,
+    cl = (v) => Math.max(0, Math.min(1, v)),
+    pd = (t) => Math.max(1, pD(t)),
+    PW = ts.reduce((a, t) => a + pd(t), 0) || 1,
+    act = prog(p),
+    pl = Math.round((ts.reduce((a, t) => a + pd(t) * cl((diff(pS(t), TD) + 1) / pd(t)), 0) / PW) * 100),
+    [s0, e0] = span(p),
+    pf = ts.length ? ts.reduce((m, t) => (pE(t) > m ? pE(t) : m), pE(ts[0])) : e0,
+    open = ts.filter((t) => t.pct < 100),
+    od = open.filter((t) => end(t) < TD);
+  const spi = pl ? act / pl : null,
+    vf = diff(pf, e0);
+  return {
+    p,
+    act,
+    pl,
+    spi,
+    s0,
+    e0,
+    pf,
+    vf,
+    open,
+    od,
+    h:
+      act >= 100
+        ? "Complete"
+        : (spi != null && spi < 0.9) || od.length
+          ? "Behind"
+          : (spi != null && spi < 1) || vf > 0
+            ? "Watch"
+            : "On Track",
+  };
+}
+/* ---------- 5.7 Summary report ---------- */
+
+function summary() {
+  const ps = S.projects;
+  if (!ps.length)
+    return '<div class="card"><p class="sub">No projects yet. Create a project to generate the summary.</p></div>';
+  const M = ps.map(met),
+    n = ps.length,
+    all = M.flatMap((m) => m.open.map((t) => ({ t, p: m.p }))),
+    od = all.filter((x) => end(x.t) < TD),
+    avg = Math.round(M.reduce((a, m) => a + m.act, 0) / n),
+    avp = Math.round(M.reduce((a, m) => a + m.pl, 0) / n),
+    act = M.filter((m) => m.act < 100),
+    beh = M.filter((m) => m.h === "Behind"),
+    lt = M.filter((m) => m.vf > 0 && m.act < 100).sort((a, b) => b.vf - a.vf),
+    sc = STATUS.map((x) => [x, ps.filter((p) => stOf(p) === x).length]),
+    mx = Math.max(1, ...sc.map((x) => x[1])),
+    s0 = M.reduce((a, m) => (m.s0 < a ? m.s0 : a), M[0].s0),
+    e0 = M.reduce((a, m) => (m.e0 > a ? m.e0 : a), M[0].e0);
+  const wl = {};
+  all.forEach(({ t, p }) => {
+    const k = t.asg || "Unassigned",
+      o = wl[k] || (wl[k] = { n: 0, d: 0, od: 0, ps: new Set() });
+    o.n++;
+    o.d += t.days;
+    o.ps.add(p.id);
+    if (end(t) < TD) o.od++;
+  });
+  const wr = Object.entries(wl)
+      .sort((a, b) => b[1].n - a[1].n)
+      .slice(0, 10),
+    late = [...od].sort((a, b) => (end(a.t) < end(b.t) ? -1 : 1)).slice(0, 12),
+    soon = M.filter((m) => m.act < 100 && m.e0 >= TD && m.e0 <= addD(TD, 30));
+  const ins = [
+    `<b>${n}</b> project${n > 1 ? "s" : ""}: ${act.length} active, ${n - act.length} completed. Average progress is <b>${avg}%</b> against <b>${avp}%</b> planned to date.`,
+  ];
+  if (beh.length) ins.push(`<b>${beh.length}</b> behind plan: ${beh.map((m) => esc(m.p.name)).join(", ")}.`);
+  else ins.push("No active project is behind plan.");
+  if (lt.length)
+    ins.push(
+      `<b>${lt.length}</b> finish${lt.length > 1 ? "" : "es"} later than baseline; the largest slip is ${esc(lt[0].p.name)} (+${lt[0].vf} days).`,
+    );
+  if (od.length) {
+    const k = wr.slice().sort((a, b) => b[1].od - a[1].od)[0];
+    ins.push(
+      `<b>${od.length}</b> overdue task${od.length > 1 ? "s" : ""} across ${new Set(od.map((x) => x.p.id)).size} project${new Set(od.map((x) => x.p.id)).size > 1 ? "s" : ""}${k && k[1].od ? `, most with ${esc(k[0])} (${k[1].od})` : ""}.`,
+    );
+  }
+  if (soon.length)
+    ins.push(
+      `Due to finish within 30 days: ${soon.map((m) => esc(m.p.name) + " (" + fd(m.e0) + ")").join(", ")}.`,
+    );
+  const K = [
+      [n, "Projects"],
+      [act.length, "Active"],
+      [avg + "%", "Avg. Progress"],
+      [avp + "%", "Avg. Planned"],
+      [beh.length, "Behind Plan", beh.length > 0],
+      [od.length, "Overdue Tasks", od.length > 0],
+    ],
+    fl = (x) => `<span class="fl" data-f="${x}">${x}</span>`,
+    rg = (a, b) => fd(a) + " – " + fd(b);
+  return `<div class="rpt sm"><div class="tool"><button class="btn p" id="prr">🖨 Print/Save PDF</button></div>
  <div class="rh"><div><h2>Portfolio Summary Report</h2><span class="sub">All projects · generated ${fd(TD)}</span></div><dl class="rm"><div><dt>Projects</dt><dd>${n}</dd></div><div><dt>Earliest Start</dt><dd>${fd(s0)}</dd></div><div><dt>Latest Finish</dt><dd>${fd(e0)}</dd></div></dl></div>
- <div class="kp">${K.map(k=>`<div><b${k[2]?' class="od"':""}>${k[0]}</b><span>${k[1]}</span></div>`).join("")}</div>
- <div class="rg2"><div class="card"><h3>Key Findings</h3><ul class="ins">${ins.map(x=>`<li>${x}</li>`).join("")}</ul></div><div class="card"><h3>Projects by Status</h3>${sc.map(([x,c])=>`<div class="sr"><span>${x}</span><div class="pb"><i style="width:${c/mx*100}%;background:${SC[x]}"></i></div><b>${c}</b></div>`).join("")}</div></div>
- <div class="card"><h3>Project Overview</h3><table class="rt"><thead><tr><th>Project</th><th>Client</th><th>Owner</th><th>Priority</th><th>Status</th><th>Current Phase</th><th>Progress (Actual/Planned)</th><th class="n">SPI</th><th>Schedule</th><th class="n">Finish Var.</th><th class="n">Overdue</th><th>Health</th></tr></thead><tbody>${M.map(m=>`<tr data-o="${m.p.id}" style="cursor:pointer"><td><b>${esc(m.p.name)}</b><div class="sub">${esc(m.p.code)}</div></td><td>${esc(m.p.client||"—")}</td><td>${esc(m.p.owner||"—")}</td><td><span class="pill" data-s="${m.p.pri}">${esc(m.p.pri||"—")}</span></td><td><span class="pill" data-s="${stOf(m.p)}">${stOf(m.p)}</span></td><td>${esc(curPhase(m.p))}</td><td><div class="pb"><i style="width:${m.act}%"></i></div>${m.act}% / ${m.pl}%</td><td class="n ${m.spi!=null&&m.spi<.9?"od":""}">${m.spi==null?"–":m.spi.toFixed(2)}</td><td>${rg(m.s0,m.e0)}</td><td class="n ${m.vf>0?"od":""}">${m.vf>0?"+":""}${m.vf} d</td><td class="n ${m.od.length?"od":""}">${m.od.length}</td><td>${fl(m.h)}</td></tr>`).join("")}</tbody></table></div>
- <div class="rg2"><div class="card"><h3>Progress by Project</h3>${M.map(m=>`<div class="sr"><span>${esc(m.p.name)}</span><div><div class="pb"><i style="width:${m.pl}%;background:var(--mu);opacity:.55"></i></div><div class="pb"><i style="width:${m.act}%;background:var(--ac)"></i></div></div><b>${m.act}% / ${m.pl}%</b></div>`).join("")}<div class="lgd"><span><i style="border-color:var(--mu);opacity:.55"></i>Planned to Date</span><span><i style="border-color:var(--ac)"></i>Actual Progress</span></div></div><div class="card"><h3>Workload by Assignee (Open Tasks, All Projects)</h3><table class="rt"><thead><tr><th>Assignee</th><th class="n">Projects</th><th class="n">Open Tasks</th><th class="n">Open Days</th><th class="n">Overdue</th></tr></thead><tbody>${wr.map(([k,o])=>`<tr><td><b>${esc(k)}</b></td><td class="n">${o.ps.size}</td><td class="n">${o.n}</td><td class="n">${o.d}</td><td class="n ${o.od?"od":""}">${o.od}</td></tr>`).join("")||'<tr><td colspan="5" class="sub">No open tasks.</td></tr>'}</tbody></table></div></div>
- <div class="card"><h3>Overdue Tasks</h3>${late.length?`<table class="rt"><thead><tr><th>Task</th><th>Project</th><th>Phase</th><th>Assignee</th><th>Due</th><th class="n">Days Late</th><th class="n">%</th></tr></thead><tbody>${late.map(({t,p})=>`<tr data-o="${p.id}" style="cursor:pointer"><td><b>${esc(t.name)}</b></td><td>${esc(p.name)}</td><td>${esc(phName(p,t.ph))}</td><td>${esc(t.asg||"—")}</td><td>${fd(end(t))}</td><td class="n od">${diff(end(t),TD)}</td><td class="n">${t.pct}%</td></tr>`).join("")}</tbody></table>`:'<p class="sub">No overdue tasks across the portfolio.</p>'}</div></div>`}
-function report(p){const ts=p.tasks;if(!ts.length)return'<div class="card"><p class="sub">Add tasks to generate a report.</p></div>';
- const cl=v=>Math.max(0,Math.min(1,v)),pdd=t=>Math.max(1,pD(t)),pp=t=>cl((diff(pS(t),TD)+1)/pdd(t)),W=ts.reduce((a,t)=>a+t.days,0)||1,PW=ts.reduce((a,t)=>a+pdd(t),0),act=prog(p),pl=Math.round(ts.reduce((a,t)=>a+pdd(t)*pp(t),0)/PW*100),spi=pl?act/pl:null,
- [s0,e0]=span(p),pf=ts.reduce((m,t)=>pE(t)>m?pE(t):m,pE(ts[0])),vf=diff(pf,e0),open=ts.filter(t=>t.pct<100),od=open.filter(t=>end(t)<TD);
- const ph=p.phases.map(h=>{const l=ts.filter(t=>t.ph===h.id);if(!l.length)return null;const w=l.reduce((a,t)=>a+t.days,0)||1,pw=l.reduce((a,t)=>a+pdd(t),0),g=Math.round(l.reduce((a,t)=>a+t.days*t.pct,0)/w),q=Math.round(l.reduce((a,t)=>a+pdd(t)*pp(t),0)/pw*100),
-  pe=l.reduce((m,t)=>pE(t)>m?pE(t):m,pE(l[0])),ae=l.reduce((m,t)=>end(t)>m?end(t):m,end(l[0])),o=l.filter(t=>t.pct<100&&end(t)<TD).length;
-  return{h,n:l.length,g,q,ps:l.reduce((m,t)=>pS(t)<m?pS(t):m,pS(l[0])),pe,as:l.reduce((m,t)=>t.start<m?t.start:m,l[0].start),ae,pd:pw,ad:w,ev:diff(pe,ae),fl:g>=100?"Complete":o||g<q-10?"Behind":g<q?"Watch":"On Track"}}).filter(Boolean);
- const wl={};ts.forEach(t=>{const k=t.asg||"Unassigned",o=wl[k]||(wl[k]={n:0,d:0,w:0,od:0,ip:0,nx:null});o.n++;o.d+=t.days;o.w+=t.days*t.pct;if(t.pct>0&&t.pct<100)o.ip++;if(t.pct<100){if(end(t)<TD)o.od++;if(!o.nx||end(t)<o.nx)o.nx=end(t)}});
- const wr=Object.entries(wl).sort((a,b)=>b[1].d-a[1].d),worst=[...ph].sort((a,b)=>b.ev-a.ev)[0],un=open.filter(t=>!t.asg).length;
- const ins=[`Progress is <b>${act}%</b> against <b>${pl}%</b> planned to date${spi!=null?` (SPI ${spi.toFixed(2)}): ${spi>=1?"on or ahead of plan":spi>=.9?"slightly behind plan":"behind plan"}`:""}.`,`Current finish is <b>${fd(e0)}</b> versus a baseline of ${fd(pf)}: ${vf>0?vf+" days later":vf<0?-vf+" days earlier":"on baseline"}.`];
- if(worst&&worst.ev>0)ins.push(`Largest slip: <b>${esc(worst.h.name)}</b>, finishing ${worst.ev} days after its baseline.`);
- if(od.length){const k=wr.filter(x=>x[1].od).sort((a,b)=>b[1].od-a[1].od)[0];ins.push(`<b>${od.length}</b> open task${od.length>1?"s are":" is"} overdue${k?`, most with ${esc(k[0])} (${k[1].od})`:""}.`)}
- if(un)ins.push(`${un} open task${un>1?"s have":" has"} no assignee.`);
- if(act>0&&act<100&&TD>=s0)ins.push(`At the current pace the project would finish around <b>${fd(addD(s0,Math.ceil((diff(s0,TD)+1)/(act/100))-1))}</b> (simple linear projection).`);
- const at=ts.map(t=>{const f=[];if(t.pct<100&&end(t)<TD)f.push(["Overdue",diff(end(t),TD)+" d late"]);if(t.pct<100&&end(t)>pE(t))f.push(["Past Baseline","+"+diff(pE(t),end(t))+" d"]);if(t.pct===0&&t.start<TD)f.push(["Not Started","was due "+fd(t.start)]);if(t.pct<100&&end(t)>=TD&&end(t)<=addD(TD,14))f.push(["Due Soon",fd(end(t))]);return f.length?{t,f}:null}).filter(Boolean).sort((a,b)=>b.f.length-a.f.length||(end(a.t)<end(b.t)?-1:1)).slice(0,14);
- const dts=ts.flatMap(t=>[pS(t),t.start,pE(t),end(t)]).concat(TD),lo=dts.reduce((a,b)=>a<b?a:b),hi=dts.reduce((a,b)=>a>b?a:b),R=Math.max(1,diff(lo,hi)),st=Math.max(1,Math.ceil(R/50));
- const cum=(sf,df,d)=>ts.reduce((a,t)=>a+df(t)*cl((diff(sf(t),d)+1)/df(t)),0)/ts.reduce((a,t)=>a+df(t),0)*100,X=d=>44+diff(lo,d)/R*700,Y=v=>12+190*(1-v/100),
- line=(sf,df)=>{let o="";for(let i=0;i<=R+st;i+=st){const d=addD(lo,Math.min(i,R));o+=`${o?"L":"M"}${X(d).toFixed(1)} ${Y(cum(sf,df,d)).toFixed(1)}`}return o},G=[0,25,50,75,100];
- const svg=`<svg viewBox="0 -16 760 248" class="sc"><g stroke="var(--bd)">${G.map(v=>`<line x1="44" x2="744" y1="${Y(v)}" y2="${Y(v)}"/>`).join("")}</g><g fill="var(--mu)" font-size="10" text-anchor="end">${G.map(v=>`<text x="38" y="${Y(v)+3}">${v}%</text>`).join("")}</g><path d="${line(pS,pdd)}" fill="none" stroke="var(--mu)" stroke-width="1.5" stroke-dasharray="5 4"/><path d="${line(t=>t.start,t=>Math.max(1,t.days))}" fill="none" stroke="var(--ac)" stroke-width="2"/><line x1="${X(TD)}" x2="${X(TD)}" y1="0" y2="202" stroke="#dc2626" stroke-dasharray="3 3"/><circle cx="${X(TD)}" cy="${Y(act)}" r="5" fill="var(--tx)"/><g fill="var(--mu)" font-size="10"><text x="44" y="222">${fd(lo)}</text><text x="${Math.min(716,Math.max(52,X(TD)))}" y="-4" text-anchor="middle" fill="#dc2626" font-weight="600">Today</text><text x="744" y="222" text-anchor="end">${fd(hi)}</text></g></svg>`;
- const K=[[act+"%","Actual Progress"],[pl+"%","Planned to Date"],[spi==null?"–":spi.toFixed(2),"Schedule Index (SPI)",spi!=null&&spi<.9],[(vf>0?"+":"")+vf+" d","Finish vs Baseline",vf>0],[od.length,"Overdue Tasks",od.length>0],[ts.length-open.length+" / "+ts.length,"Tasks Complete"]];
- const fl=(x,c)=>`<span class="fl" data-f="${x}">${c||x}</span>`,rg=(a,b)=>fd(a)+" – "+fd(b);
- return`<div class="rpt"><div class="tool"><button class="btn p" id="prr">🖨 Print Report</button></div>
- <div class="rh"><div><h2>${esc(p.name)}</h2><span class="sub">Project status report · generated ${fd(TD)}</span></div><dl class="rm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client||"—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner||"—")}</dd></div><div><dt>Priority</dt><dd>${esc(p.pri||"—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Schedule</dt><dd>${rg(s0,e0)}</dd></div></dl></div>
- <div class="kp">${K.map(k=>`<div><b${k[2]?' class="od"':""}>${k[0]}</b><span>${k[1]}</span></div>`).join("")}</div>
- <div class="card"><h3>Key Findings</h3><ul class="ins">${ins.map(x=>`<li>${x}</li>`).join("")}</ul></div>
+ <div class="kp">${K.map((k) => `<div><b${k[2] ? ' class="od"' : ""}>${k[0]}</b><span>${k[1]}</span></div>`).join("")}</div>
+ <div class="rg2"><div class="card"><h3>Key Findings</h3><ul class="ins">${ins.map((x) => `<li>${x}</li>`).join("")}</ul></div><div class="card"><h3>Projects by Status</h3>${sc.map(([x, c]) => `<div class="sr"><span>${x}</span><div class="pb"><i style="width:${(c / mx) * 100}%;background:${SC[x]}"></i></div><b>${c}</b></div>`).join("")}</div></div>
+ <div class="card"><h3>Project Overview</h3><table class="rt"><thead><tr><th>Project</th><th>Client</th><th>Owner</th><th>Priority</th><th>Status</th><th>Current Phase</th><th>Progress (Actual/Planned)</th><th class="n">SPI</th><th>Schedule</th><th class="n">Finish Var.</th><th class="n">Overdue</th><th>Health</th></tr></thead><tbody>${M.map((m) => `<tr data-o="${m.p.id}" style="cursor:pointer"><td><b>${esc(m.p.name)}</b><div class="sub">${esc(m.p.code)}</div></td><td>${esc(m.p.client || "—")}</td><td>${esc(m.p.owner || "—")}</td><td><span class="pill" data-s="${m.p.pri}">${esc(m.p.pri || "—")}</span></td><td><span class="pill" data-s="${stOf(m.p)}">${stOf(m.p)}</span></td><td>${esc(curPhase(m.p))}</td><td><div class="pb"><i style="width:${m.act}%"></i></div>${m.act}% / ${m.pl}%</td><td class="n ${m.spi != null && m.spi < 0.9 ? "od" : ""}">${m.spi == null ? "–" : m.spi.toFixed(2)}</td><td>${rg(m.s0, m.e0)}</td><td class="n ${m.vf > 0 ? "od" : ""}">${m.vf > 0 ? "+" : ""}${m.vf} d</td><td class="n ${m.od.length ? "od" : ""}">${m.od.length}</td><td>${fl(m.h)}</td></tr>`).join("")}</tbody></table></div>
+ <div class="rg2"><div class="card"><h3>Progress by Project</h3>${M.map((m) => `<div class="sr"><span>${esc(m.p.name)}</span><div><div class="pb"><i style="width:${m.pl}%;background:var(--mu);opacity:.55"></i></div><div class="pb"><i style="width:${m.act}%;background:var(--ac)"></i></div></div><b>${m.act}% / ${m.pl}%</b></div>`).join("")}<div class="lgd"><span><i style="border-color:var(--mu);opacity:.55"></i>Planned to Date</span><span><i style="border-color:var(--ac)"></i>Actual Progress</span></div></div><div class="card"><h3>Workload by Assignee (Open Tasks, All Projects)</h3><table class="rt"><thead><tr><th>Assignee</th><th class="n">Projects</th><th class="n">Open Tasks</th><th class="n">Open Days</th><th class="n">Overdue</th></tr></thead><tbody>${wr.map(([k, o]) => `<tr><td><b>${esc(k)}</b></td><td class="n">${o.ps.size}</td><td class="n">${o.n}</td><td class="n">${o.d}</td><td class="n ${o.od ? "od" : ""}">${o.od}</td></tr>`).join("") || '<tr><td colspan="5" class="sub">No open tasks.</td></tr>'}</tbody></table></div></div>
+ <div class="card"><h3>Overdue Tasks</h3>${late.length ? `<table class="rt"><thead><tr><th>Task</th><th>Project</th><th>Phase</th><th>Assignee</th><th>Due</th><th class="n">Days Late</th><th class="n">%</th></tr></thead><tbody>${late.map(({ t, p }) => `<tr data-o="${p.id}" style="cursor:pointer"><td><b>${esc(t.name)}</b></td><td>${esc(p.name)}</td><td>${esc(phName(p, t.ph))}</td><td>${esc(t.asg || "—")}</td><td>${fd(end(t))}</td><td class="n od">${diff(end(t), TD)}</td><td class="n">${t.pct}%</td></tr>`).join("")}</tbody></table>` : '<p class="sub">No overdue tasks across the portfolio.</p>'}</div></div>`;
+}
+/* ---------- 5.8 Report tab ---------- */
+
+function report(p) {
+  const ts = p.tasks;
+  if (!ts.length) return '<div class="card"><p class="sub">Add tasks to generate a report.</p></div>';
+  const cl = (v) => Math.max(0, Math.min(1, v)),
+    pdd = (t) => Math.max(1, pD(t)),
+    pp = (t) => cl((diff(pS(t), TD) + 1) / pdd(t)),
+    W = ts.reduce((a, t) => a + t.days, 0) || 1,
+    PW = ts.reduce((a, t) => a + pdd(t), 0),
+    act = prog(p),
+    pl = Math.round((ts.reduce((a, t) => a + pdd(t) * pp(t), 0) / PW) * 100),
+    spi = pl ? act / pl : null,
+    [s0, e0] = span(p),
+    pf = ts.reduce((m, t) => (pE(t) > m ? pE(t) : m), pE(ts[0])),
+    vf = diff(pf, e0),
+    open = ts.filter((t) => t.pct < 100),
+    od = open.filter((t) => end(t) < TD);
+  const ph = p.phases
+    .map((h) => {
+      const l = ts.filter((t) => t.ph === h.id);
+      if (!l.length) return null;
+      const w = l.reduce((a, t) => a + t.days, 0) || 1,
+        pw = l.reduce((a, t) => a + pdd(t), 0),
+        g = Math.round(l.reduce((a, t) => a + t.days * t.pct, 0) / w),
+        q = Math.round((l.reduce((a, t) => a + pdd(t) * pp(t), 0) / pw) * 100),
+        pe = l.reduce((m, t) => (pE(t) > m ? pE(t) : m), pE(l[0])),
+        ae = l.reduce((m, t) => (end(t) > m ? end(t) : m), end(l[0])),
+        o = l.filter((t) => t.pct < 100 && end(t) < TD).length;
+      return {
+        h,
+        n: l.length,
+        g,
+        q,
+        ps: l.reduce((m, t) => (pS(t) < m ? pS(t) : m), pS(l[0])),
+        pe,
+        as: l.reduce((m, t) => (t.start < m ? t.start : m), l[0].start),
+        ae,
+        pd: pw,
+        ad: w,
+        ev: diff(pe, ae),
+        fl: g >= 100 ? "Complete" : o || g < q - 10 ? "Behind" : g < q ? "Watch" : "On Track",
+      };
+    })
+    .filter(Boolean);
+  const wl = {};
+  ts.forEach((t) => {
+    const k = t.asg || "Unassigned",
+      o = wl[k] || (wl[k] = { n: 0, d: 0, w: 0, od: 0, ip: 0, nx: null });
+    o.n++;
+    o.d += t.days;
+    o.w += t.days * t.pct;
+    if (t.pct > 0 && t.pct < 100) o.ip++;
+    if (t.pct < 100) {
+      if (end(t) < TD) o.od++;
+      if (!o.nx || end(t) < o.nx) o.nx = end(t);
+    }
+  });
+  const wr = Object.entries(wl).sort((a, b) => b[1].d - a[1].d),
+    worst = [...ph].sort((a, b) => b.ev - a.ev)[0],
+    un = open.filter((t) => !t.asg).length;
+  const ins = [
+    `Progress is <b>${act}%</b> against <b>${pl}%</b> planned to date${spi != null ? ` (SPI ${spi.toFixed(2)}): ${spi >= 1 ? "on or ahead of plan" : spi >= 0.9 ? "slightly behind plan" : "behind plan"}` : ""}.`,
+    `Current finish is <b>${fd(e0)}</b> versus a baseline of ${fd(pf)}: ${vf > 0 ? vf + " days later" : vf < 0 ? -vf + " days earlier" : "on baseline"}.`,
+  ];
+  if (worst && worst.ev > 0)
+    ins.push(`Largest slip: <b>${esc(worst.h.name)}</b>, finishing ${worst.ev} days after its baseline.`);
+  if (od.length) {
+    const k = wr.filter((x) => x[1].od).sort((a, b) => b[1].od - a[1].od)[0];
+    ins.push(
+      `<b>${od.length}</b> open task${od.length > 1 ? "s are" : " is"} overdue${k ? `, most with ${esc(k[0])} (${k[1].od})` : ""}.`,
+    );
+  }
+  if (un) ins.push(`${un} open task${un > 1 ? "s have" : " has"} no assignee.`);
+  if (act > 0 && act < 100 && TD >= s0)
+    ins.push(
+      `At the current pace the project would finish around <b>${fd(addD(s0, Math.ceil((diff(s0, TD) + 1) / (act / 100)) - 1))}</b> (simple linear projection).`,
+    );
+  const at = ts
+    .map((t) => {
+      const f = [];
+      if (t.pct < 100 && end(t) < TD) f.push(["Overdue", diff(end(t), TD) + " d late"]);
+      if (t.pct < 100 && end(t) > pE(t)) f.push(["Past Baseline", "+" + diff(pE(t), end(t)) + " d"]);
+      if (t.pct === 0 && t.start < TD) f.push(["Not Started", "was due " + fd(t.start)]);
+      if (t.pct < 100 && end(t) >= TD && end(t) <= addD(TD, 14)) f.push(["Due Soon", fd(end(t))]);
+      return f.length ? { t, f } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.f.length - a.f.length || (end(a.t) < end(b.t) ? -1 : 1))
+    .slice(0, 14);
+  const dts = ts.flatMap((t) => [pS(t), t.start, pE(t), end(t)]).concat(TD),
+    lo = dts.reduce((a, b) => (a < b ? a : b)),
+    hi = dts.reduce((a, b) => (a > b ? a : b)),
+    R = Math.max(1, diff(lo, hi)),
+    st = Math.max(1, Math.ceil(R / 50));
+  const cum = (sf, df, d) =>
+      (ts.reduce((a, t) => a + df(t) * cl((diff(sf(t), d) + 1) / df(t)), 0) /
+        ts.reduce((a, t) => a + df(t), 0)) *
+      100,
+    X = (d) => 44 + (diff(lo, d) / R) * 700,
+    Y = (v) => 12 + 190 * (1 - v / 100),
+    line = (sf, df) => {
+      let o = "";
+      for (let i = 0; i <= R + st; i += st) {
+        const d = addD(lo, Math.min(i, R));
+        o += `${o ? "L" : "M"}${X(d).toFixed(1)} ${Y(cum(sf, df, d)).toFixed(1)}`;
+      }
+      return o;
+    },
+    G = [0, 25, 50, 75, 100];
+  const svg = `<svg viewBox="0 -16 760 248" class="sc"><g stroke="var(--bd)">${G.map((v) => `<line x1="44" x2="744" y1="${Y(v)}" y2="${Y(v)}"/>`).join("")}</g><g fill="var(--mu)" font-size="10" text-anchor="end">${G.map((v) => `<text x="38" y="${Y(v) + 3}">${v}%</text>`).join("")}</g><path d="${line(pS, pdd)}" fill="none" stroke="var(--mu)" stroke-width="1.5" stroke-dasharray="5 4"/><path d="${line(
+    (t) => t.start,
+    (t) => Math.max(1, t.days),
+  )}" fill="none" stroke="var(--ac)" stroke-width="2"/><line x1="${X(TD)}" x2="${X(TD)}" y1="0" y2="202" stroke="#dc2626" stroke-dasharray="3 3"/><circle cx="${X(TD)}" cy="${Y(act)}" r="5" fill="var(--tx)"/><g fill="var(--mu)" font-size="10"><text x="44" y="222">${fd(lo)}</text><text x="${Math.min(716, Math.max(52, X(TD)))}" y="-4" text-anchor="middle" fill="#dc2626" font-weight="600">Today</text><text x="744" y="222" text-anchor="end">${fd(hi)}</text></g></svg>`;
+  const K = [
+    [act + "%", "Actual Progress"],
+    [pl + "%", "Planned to Date"],
+    [spi == null ? "–" : spi.toFixed(2), "Schedule Index (SPI)", spi != null && spi < 0.9],
+    [(vf > 0 ? "+" : "") + vf + " d", "Finish vs Baseline", vf > 0],
+    [od.length, "Overdue Tasks", od.length > 0],
+    [ts.length - open.length + " / " + ts.length, "Tasks Complete"],
+  ];
+  const fl = (x, c) => `<span class="fl" data-f="${x}">${c || x}</span>`,
+    rg = (a, b) => fd(a) + " – " + fd(b);
+  return `<div class="rpt"><div class="tool"><button class="btn p" id="prr">🖨 Print Report</button></div>
+ <div class="rh"><div><h2>${esc(p.name)}</h2><span class="sub">Project status report · generated ${fd(TD)}</span></div><dl class="rm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Priority</dt><dd>${esc(p.pri || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Schedule</dt><dd>${rg(s0, e0)}</dd></div></dl></div>
+ <div class="kp">${K.map((k) => `<div><b${k[2] ? ' class="od"' : ""}>${k[0]}</b><span>${k[1]}</span></div>`).join("")}</div>
+ <div class="card"><h3>Key Findings</h3><ul class="ins">${ins.map((x) => `<li>${x}</li>`).join("")}</ul></div>
  <div class="card"><h3>Progress Curve (Cumulative % Complete)</h3>${svg}<div class="lgd"><span><i style="border-color:var(--mu);border-top-style:dashed"></i>Baseline Plan</span><span><i style="border-color:var(--ac)"></i>Current Schedule</span><span><i style="border-color:var(--tx)"></i>Actual Progress today (${act}%)</span></div></div>
- <div class="card"><h3>Phase Analysis</h3><table class="rt"><thead><tr><th>Phase</th><th class="n">Tasks</th><th>Baseline</th><th>Current</th><th class="n">Days Plan/Actual</th><th class="n">Finish Var.</th><th>Progress (Actual/Planned)</th><th>Status</th></tr></thead><tbody>${ph.map(x=>`<tr><td><b>${esc(x.h.name)}</b></td><td class="n">${x.n}</td><td>${rg(x.ps,x.pe)}</td><td>${rg(x.as,x.ae)}</td><td class="n">${x.pd} / ${x.ad}</td><td class="n ${x.ev>0?"od":""}">${x.ev>0?"+":""}${x.ev} d</td><td><div class="pb"><i style="width:${x.g}%;background:${x.h.color}"></i></div>${x.g}% / ${x.q}%</td><td>${fl(x.fl)}</td></tr>`).join("")}</tbody></table></div>
- <div class="card"><h3>Workload by Assignee</h3><table class="rt"><thead><tr><th>Assignee</th><th class="n">Tasks</th><th class="n">Days</th><th>Share of Effort</th><th class="n">Avg. Progress</th><th class="n">In Progress</th><th class="n">Overdue</th><th>Next Due</th></tr></thead><tbody>${wr.map(([k,o])=>`<tr><td><b>${esc(k)}</b></td><td class="n">${o.n}</td><td class="n">${o.d}</td><td><div class="pb"><i style="width:${Math.round(o.d/W*100)}%"></i></div>${Math.round(o.d/W*100)}%</td><td class="n">${Math.round(o.w/o.d)}%</td><td class="n">${o.ip}</td><td class="n ${o.od?"od":""}">${o.od}</td><td>${o.nx?fd(o.nx):"—"}</td></tr>`).join("")}</tbody></table></div>
- <div class="card"><h3>Items Needing Attention</h3>${at.length?`<table class="rt"><thead><tr><th>Task</th><th>Phase</th><th>Assignee</th><th>Due</th><th class="n">%</th><th>Flags</th></tr></thead><tbody>${at.map(({t,f})=>`<tr><td><b>${esc(t.name)}</b></td><td>${esc(phName(p,t.ph))}</td><td>${esc(t.asg||"—")}</td><td>${fd(end(t))}</td><td class="n">${t.pct}%</td><td>${f.map(x=>fl(x[0],x[0]+": "+x[1])).join("")}</td></tr>`).join("")}</tbody></table>`:'<p class="sub">Nothing flagged. All open tasks are on schedule.</p>'}</div></div>`}
-function detail(p){const t=S.tab;return`<div class="dh"><button class="btn" data-back>← Projects</button><span class="pill">${esc(p.code)}</span><select class="pill" data-s="${stOf(p)}" data-pf="status">${opts(STATUS,stOf(p))}</select><select class="pill" data-s="${p.pri}" data-pf="pri">${opts(PRI,p.pri)}</select><div class="sp"></div><span class="sub">${p.client?esc(p.client)+" · ":""}Due ${fd(span(p)[1])} · <b>${prog(p)}%</b> Complete</span><button class="btn" data-savetpl title="Save this project's phases and tasks as a reusable template">Save as Template</button></div>
- <div class="trow"><div class="tabs"><i class="tbi"></i>${[["overview","Overview"],["gantt","Gantt & Tasks"],["board","Board"],["report","Report"]].map(([k,l])=>`<a data-tab="${k}" class="${t===k?"on":""}">${l}</a>`).join("")}</div>${t==="gantt"?gtools():""}</div><div class="tc">${t==="gantt"?gantt(p):t==="board"?board(p):t==="report"?report(p):overview(p)}</div>`}
-function gtools(){const PL=S.showPlan!==false,AC=S.showAct!==false;return`<div class="gtl"><button class="btn" id="today">Jump to Today</button><div class="gset"><button class="btn gbtn" id="gsb" aria-haspopup="dialog" aria-expanded="${GP}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings<svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="pop${GP?" show st":""}" id="gpop" role="dialog" aria-label="Gantt Settings"><div class="ph2"><h5>Gantt Settings</h5><p>Choose which columns to show and how the chart prints.</p></div><div class="pb2"><div class="sec">Columns</div><button class="sw" id="tplan" role="switch" aria-checked="${PL}"><span><b>Planned Columns</b><small>Plan Start · Days · Variance</small></span><i></i></button><button class="sw" id="tact" role="switch" aria-checked="${AC}"><span><b>Actual Dates</b><small>Act. Start · Days · End</small></span><i></i></button><div class="sec">Print Layout</div><div class="fl2"><div><label for="paper">Paper Size</label><select id="paper">${[["legal","Legal"],["letter","Letter"],["a4","A4"],["a3","A3"],["tabloid","Tabloid 11×17"]].map(([k,l])=>`<option value="${k}"${(S.paper||"legal")===k?" selected":""}>${l}</option>`).join("")}</select></div><div><label>Orientation</label><div class="seg" role="group"><button data-ori="l" class="${S.ori!=="p"?"on":""}">Landscape</button><button data-ori="p" class="${S.ori==="p"?"on":""}">Portrait</button></div></div></div></div><div class="ft"><button class="btn p" id="prt">🖨 Print/Save PDF</button><p class="pn2">Prints edge-to-edge in sheets cut on week lines — trim the margins and join them side by side.</p></div></div></div></div>`}
-function fitGW(){const g=$("#gw");if(!g)return;let below=0;for(let e=g.nextElementSibling;e;e=e.nextElementSibling){const c=getComputedStyle(e);if(c.display!=="none"&&c.position!=="absolute")below+=e.offsetHeight+(parseFloat(c.marginTop)||0)+(parseFloat(c.marginBottom)||0)}
- g.style.maxHeight=Math.max(340,innerHeight-g.getBoundingClientRect().top-below-(parseFloat(getComputedStyle($("main")).paddingBottom)||0)-4)+"px"}
-addEventListener("resize",fitGW);
-function side(){$("#sp").innerHTML=S.projects.map(p=>`<a class="pi${S.view==="detail"&&S.open===p.id?" on":""}" data-o="${p.id}" tabindex="0" title="${esc(p.name)}"><i class="dot" style="background:${p.phases[0]?p.phases[0].color:"var(--ac)"}"></i><span>${esc(p.name)}</span></a>`).join("");
- const nm=[...new Set(S.projects.flatMap(p=>p.tasks.map(t=>t.asg)).filter(Boolean))];$("#avs").innerHTML=nm.slice(0,5).map(av).join("")+(nm.length>5?`<span class="more">+${nm.length-5}</span>`:"")}
-function render(){$("#dt").textContent=fd(TD);side();document.querySelectorAll("[data-nav]").forEach(a=>a.classList.toggle("on",a.dataset.nav===(S.view==="dash"?"dash":S.view==="summary"?"summary":"proj")));const p=cur();
- if(S.view==="detail"&&p){$("#ttl").textContent=p.name;$("#app").innerHTML=detail(p)}else if(S.view==="summary"){$("#ttl").textContent="Summary Report";$("#app").innerHTML=summary()}else if(S.view==="proj"){$("#ttl").textContent="Projects";$("#app").innerHTML=plist()}else{S.view="dash";$("#ttl").textContent="Dashboard";$("#app").innerHTML=dash()}}
-function fk(){const a=document.activeElement;if(!a||a===document.body||!a.closest)return null;const tr=a.closest("tr[data-t],tr[data-ph]");
- if(a.dataset.f&&tr&&tr.dataset.t)return`tr[data-t="${tr.dataset.t}"] [data-f="${a.dataset.f}"]`;if(a.dataset.phf)return`[data-phf="${a.dataset.phf}"]`;
- if(a.dataset.pf)return`[data-pf="${a.dataset.pf}"]`+(a.dataset.hid?`[data-hid="${a.dataset.hid}"]`:"");return null}
-function keep(fn){const g=$("#gw"),x=g?g.scrollLeft:0,y=g?g.scrollTop:0,f=fk();fn();render();const h=$("#gw");if(h){h.scrollLeft=x;h.scrollTop=y}
- if(f){const el=$(f);if(el)try{el.focus({preventScroll:true})}catch(e){}}}
+ <div class="card"><h3>Phase Analysis</h3><table class="rt"><thead><tr><th>Phase</th><th class="n">Tasks</th><th>Baseline</th><th>Current</th><th class="n">Days Plan/Actual</th><th class="n">Finish Var.</th><th>Progress (Actual/Planned)</th><th>Status</th></tr></thead><tbody>${ph.map((x) => `<tr><td><b>${esc(x.h.name)}</b></td><td class="n">${x.n}</td><td>${rg(x.ps, x.pe)}</td><td>${rg(x.as, x.ae)}</td><td class="n">${x.pd} / ${x.ad}</td><td class="n ${x.ev > 0 ? "od" : ""}">${x.ev > 0 ? "+" : ""}${x.ev} d</td><td><div class="pb"><i style="width:${x.g}%;background:${x.h.color}"></i></div>${x.g}% / ${x.q}%</td><td>${fl(x.fl)}</td></tr>`).join("")}</tbody></table></div>
+ <div class="card"><h3>Workload by Assignee</h3><table class="rt"><thead><tr><th>Assignee</th><th class="n">Tasks</th><th class="n">Days</th><th>Share of Effort</th><th class="n">Avg. Progress</th><th class="n">In Progress</th><th class="n">Overdue</th><th>Next Due</th></tr></thead><tbody>${wr.map(([k, o]) => `<tr><td><b>${esc(k)}</b></td><td class="n">${o.n}</td><td class="n">${o.d}</td><td><div class="pb"><i style="width:${Math.round((o.d / W) * 100)}%"></i></div>${Math.round((o.d / W) * 100)}%</td><td class="n">${Math.round(o.w / o.d)}%</td><td class="n">${o.ip}</td><td class="n ${o.od ? "od" : ""}">${o.od}</td><td>${o.nx ? fd(o.nx) : "—"}</td></tr>`).join("")}</tbody></table></div>
+ <div class="card"><h3>Items Needing Attention</h3>${at.length ? `<table class="rt"><thead><tr><th>Task</th><th>Phase</th><th>Assignee</th><th>Due</th><th class="n">%</th><th>Flags</th></tr></thead><tbody>${at.map(({ t, f }) => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(phName(p, t.ph))}</td><td>${esc(t.asg || "—")}</td><td>${fd(end(t))}</td><td class="n">${t.pct}%</td><td>${f.map((x) => fl(x[0], x[0] + ": " + x[1])).join("")}</td></tr>`).join("")}</tbody></table>` : '<p class="sub">Nothing flagged. All open tasks are on schedule.</p>'}</div></div>`;
+}
+/* ---------- 5.9 Project page: header, tabs, Gantt toolbar and sizing ---------- */
+
+function detail(p) {
+  const t = S.tab;
+  return `<div class="dh"><button class="btn" data-back>← Projects</button><span class="pill">${esc(p.code)}</span><select class="pill" data-s="${stOf(p)}" data-pf="status">${opts(STATUS, stOf(p))}</select><select class="pill" data-s="${p.pri}" data-pf="pri">${opts(PRI, p.pri)}</select><div class="sp"></div><span class="sub">${p.client ? esc(p.client) + " · " : ""}Due ${fd(span(p)[1])} · <b>${prog(p)}%</b> Complete</span><button class="btn" data-savetpl title="Save this project's phases and tasks as a reusable template">Save as Template</button></div>
+ <div class="trow"><div class="tabs"><i class="tbi"></i>${[
+   ["overview", "Overview"],
+   ["gantt", "Gantt & Tasks"],
+   ["board", "Board"],
+   ["report", "Report"],
+ ]
+   .map(([k, l]) => `<a data-tab="${k}" class="${t === k ? "on" : ""}">${l}</a>`)
+   .join(
+     "",
+   )}</div>${t === "gantt" ? gtools() : ""}</div><div class="tc">${t === "gantt" ? gantt(p) : t === "board" ? board(p) : t === "report" ? report(p) : overview(p)}</div>`;
+}
+function gtools() {
+  const PL = S.showPlan !== false,
+    AC = S.showAct !== false;
+  return `<div class="gtl"><button class="btn" id="today">Jump to Today</button><div class="gset"><button class="btn gbtn" id="gsb" aria-haspopup="dialog" aria-expanded="${GP}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings<svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="pop${GP ? " show st" : ""}" id="gpop" role="dialog" aria-label="Gantt Settings"><div class="ph2"><h5>Gantt Settings</h5><p>Choose which columns to show and how the chart prints.</p></div><div class="pb2"><div class="sec">Columns</div><button class="sw" id="tplan" role="switch" aria-checked="${PL}"><span><b>Planned Columns</b><small>Plan Start · Days · Variance</small></span><i></i></button><button class="sw" id="tact" role="switch" aria-checked="${AC}"><span><b>Actual Dates</b><small>Act. Start · Days · End</small></span><i></i></button><div class="sec">Print Layout</div><div class="fl2"><div><label for="paper">Paper Size</label><select id="paper">${[
+    ["legal", "Legal"],
+    ["letter", "Letter"],
+    ["a4", "A4"],
+    ["a3", "A3"],
+    ["tabloid", "Tabloid 11×17"],
+  ]
+    .map(([k, l]) => `<option value="${k}"${(S.paper || "legal") === k ? " selected" : ""}>${l}</option>`)
+    .join(
+      "",
+    )}</select></div><div><label>Orientation</label><div class="seg" role="group"><button data-ori="l" class="${S.ori !== "p" ? "on" : ""}">Landscape</button><button data-ori="p" class="${S.ori === "p" ? "on" : ""}">Portrait</button></div></div></div></div><div class="ft"><button class="btn p" id="prt">🖨 Print/Save PDF</button><p class="pn2">Prints edge-to-edge in sheets cut on week lines — trim the margins and join them side by side.</p></div></div></div></div>`;
+}
+function fitGW() {
+  const g = $("#gw");
+  if (!g) return;
+  let below = 0;
+  for (let e = g.nextElementSibling; e; e = e.nextElementSibling) {
+    const c = getComputedStyle(e);
+    if (c.display !== "none" && c.position !== "absolute")
+      below += e.offsetHeight + (parseFloat(c.marginTop) || 0) + (parseFloat(c.marginBottom) || 0);
+  }
+  g.style.maxHeight =
+    Math.max(
+      340,
+      innerHeight -
+        g.getBoundingClientRect().top -
+        below -
+        (parseFloat(getComputedStyle($("main")).paddingBottom) || 0) -
+        4,
+    ) + "px";
+}
+addEventListener("resize", fitGW);
+/* ======================================================================
+   6. RENDERING
+   ====================================================================== */
+
+function side() {
+  $("#sp").innerHTML = S.projects
+    .map(
+      (p) =>
+        `<a class="pi${S.view === "detail" && S.open === p.id ? " on" : ""}" data-o="${p.id}" tabindex="0" title="${esc(p.name)}"><i class="dot" style="background:${p.phases[0] ? p.phases[0].color : "var(--ac)"}"></i><span>${esc(p.name)}</span></a>`,
+    )
+    .join("");
+  const nm = [...new Set(S.projects.flatMap((p) => p.tasks.map((t) => t.asg)).filter(Boolean))];
+  $("#avs").innerHTML =
+    nm.slice(0, 5).map(av).join("") + (nm.length > 5 ? `<span class="more">+${nm.length - 5}</span>` : "");
+}
+function render() {
+  $("#dt").textContent = fd(TD);
+  side();
+  document
+    .querySelectorAll("[data-nav]")
+    .forEach((a) =>
+      a.classList.toggle(
+        "on",
+        a.dataset.nav === (S.view === "dash" ? "dash" : S.view === "summary" ? "summary" : "proj"),
+      ),
+    );
+  const p = cur();
+  if (S.view === "detail" && p) {
+    $("#ttl").textContent = p.name;
+    $("#app").innerHTML = detail(p);
+  } else if (S.view === "summary") {
+    $("#ttl").textContent = "Summary Report";
+    $("#app").innerHTML = summary();
+  } else if (S.view === "proj") {
+    $("#ttl").textContent = "Projects";
+    $("#app").innerHTML = plist();
+  } else {
+    S.view = "dash";
+    $("#ttl").textContent = "Dashboard";
+    $("#app").innerHTML = dash();
+  }
+}
+function fk() {
+  const a = document.activeElement;
+  if (!a || a === document.body || !a.closest) return null;
+  const tr = a.closest("tr[data-t],tr[data-ph]");
+  if (a.dataset.f && tr && tr.dataset.t) return `tr[data-t="${tr.dataset.t}"] [data-f="${a.dataset.f}"]`;
+  if (a.dataset.phf) return `[data-phf="${a.dataset.phf}"]`;
+  if (a.dataset.pf)
+    return `[data-pf="${a.dataset.pf}"]` + (a.dataset.hid ? `[data-hid="${a.dataset.hid}"]` : "");
+  return null;
+}
+function keep(fn) {
+  const g = $("#gw"),
+    x = g ? g.scrollLeft : 0,
+    y = g ? g.scrollTop : 0,
+    f = fk();
+  fn();
+  render();
+  const h = $("#gw");
+  if (h) {
+    h.scrollLeft = x;
+    h.scrollTop = y;
+  }
+  if (f) {
+    const el = $(f);
+    if (el)
+      try {
+        el.focus({ preventScroll: true });
+      } catch (e) {}
+  }
+}
 /* Re-render after an edit, but never while a mouse button is held (that destroys the button being clicked) */
-let mDown=false,pend=false,pt=0;const flush=()=>{clearTimeout(pt);if(pend){pend=false;keep(()=>{})}};
-addEventListener("pointerdown",()=>{mDown=true},true);
-addEventListener("pointerup",()=>{mDown=false;if(pend)setTimeout(flush,60)},true);addEventListener("pointercancel",()=>{mDown=false},true);
-const later=()=>{pend=true;clearTimeout(pt);pt=setTimeout(flush,mDown?400:0)};
-document.addEventListener("click",e=>{const d=e.target.dataset,T=e.target,p=cur();
- if(T.closest("[data-nav]")){S.view=T.closest("[data-nav]").dataset.nav;S.open=null;save();render();return}
- if(d.del){e.stopPropagation();if(confirm("Delete this project?")){S.projects=S.projects.filter(x=>x.id!==d.del);save();render()}return}
- if(d.back!==undefined){S.view="proj";save();render();return}
- if(d.tab){S.tab=d.tab;save();render();return}
- const o=T.closest("[data-o]");if(o&&!T.closest("input,select")){S.open=o.dataset.o;S.view="detail";S.tab="overview";save();render();return}
- if(T.closest("#prr")){window.print();return}
- if(!p)return;
- if(d.rm)keep(()=>{p.tasks=p.tasks.filter(t=>t.id!==d.rm);save()});
- if(d.rmph&&confirm("Delete this phase and its tasks?"))keep(()=>{p.phases=p.phases.filter(x=>x.id!==d.rmph);p.tasks=p.tasks.filter(t=>t.ph!==d.rmph);autoStatus(p);save()});
- if(d.add)keep(()=>{const ts=p.tasks.filter(t=>t.ph===d.add),st=ts.length?addD(ts.reduce((m,t)=>end(t)>m?end(t):m,end(ts[0])),1):p.start;p.tasks.push({id:uid(),ph:d.add,name:"New Task",asg:"",start:st,days:1,pStart:st,pDays:1,pct:0});autoStatus(p);save()});
- if(T.id==="addph")keep(()=>{p.phases.push({id:uid(),name:"New Phase",color:COL[p.phases.length%9]});save()});
- if(T.id==="today"){const g=$("#gw"),x=diff(g.dataset.rs,TD);g.scrollLeft=Math.max(0,x*DW+ +g.dataset.lw-g.clientWidth/2)}
+let mDown = false,
+  pend = false,
+  pt = 0;
+const flush = () => {
+  clearTimeout(pt);
+  if (pend) {
+    pend = false;
+    keep(() => {});
+  }
+};
+addEventListener(
+  "pointerdown",
+  () => {
+    mDown = true;
+  },
+  true,
+);
+addEventListener(
+  "pointerup",
+  () => {
+    mDown = false;
+    if (pend) setTimeout(flush, 60);
+  },
+  true,
+);
+addEventListener(
+  "pointercancel",
+  () => {
+    mDown = false;
+  },
+  true,
+);
+const later = () => {
+  pend = true;
+  clearTimeout(pt);
+  pt = setTimeout(flush, mDown ? 400 : 0);
+};
+/* ======================================================================
+   7. EVENTS
+   One delegated listener per event type: click, keydown, change, input, drag-and-drop.
+   ====================================================================== */
+
+document.addEventListener("click", (e) => {
+  const d = e.target.dataset,
+    T = e.target,
+    p = cur();
+  if (T.closest("[data-nav]")) {
+    S.view = T.closest("[data-nav]").dataset.nav;
+    S.open = null;
+    save();
+    render();
+    return;
+  }
+  if (d.del) {
+    e.stopPropagation();
+    if (confirm("Delete this project?")) {
+      S.projects = S.projects.filter((x) => x.id !== d.del);
+      save();
+      render();
+    }
+    return;
+  }
+  if (d.back !== undefined) {
+    S.view = "proj";
+    save();
+    render();
+    return;
+  }
+  if (d.tab) {
+    S.tab = d.tab;
+    save();
+    render();
+    return;
+  }
+  const o = T.closest("[data-o]");
+  if (o && !T.closest("input,select")) {
+    S.open = o.dataset.o;
+    S.view = "detail";
+    S.tab = "overview";
+    save();
+    render();
+    return;
+  }
+  if (T.closest("#prr")) {
+    window.print();
+    return;
+  }
+  if (!p) return;
+  if (d.rm)
+    keep(() => {
+      p.tasks = p.tasks.filter((t) => t.id !== d.rm);
+      save();
+    });
+  if (d.rmph && confirm("Delete this phase and its tasks?"))
+    keep(() => {
+      p.phases = p.phases.filter((x) => x.id !== d.rmph);
+      p.tasks = p.tasks.filter((t) => t.ph !== d.rmph);
+      autoStatus(p);
+      save();
+    });
+  if (d.add)
+    keep(() => {
+      const ts = p.tasks.filter((t) => t.ph === d.add),
+        st = ts.length
+          ? addD(
+              ts.reduce((m, t) => (end(t) > m ? end(t) : m), end(ts[0])),
+              1,
+            )
+          : p.start;
+      p.tasks.push({
+        id: uid(),
+        ph: d.add,
+        name: "New Task",
+        asg: "",
+        start: st,
+        days: 1,
+        pStart: st,
+        pDays: 1,
+        pct: 0,
+      });
+      autoStatus(p);
+      save();
+    });
+  if (T.id === "addph")
+    keep(() => {
+      p.phases.push({ id: uid(), name: "New Phase", color: COL[p.phases.length % 9] });
+      save();
+    });
+  if (T.id === "today") {
+    const g = $("#gw"),
+      x = diff(g.dataset.rs, TD);
+    g.scrollLeft = Math.max(0, x * DW + +g.dataset.lw - g.clientWidth / 2);
+  }
 });
-document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches("[data-nav],[data-tab],[data-o]")){e.preventDefault();e.target.click()}});
-document.addEventListener("change",e=>{const el=e.target,D=el.dataset,tr=el.closest("tr[data-t]");
- if(el.id==="fs"){S.fs=el.value;save();render();return}
- const p=S.projects.find(x=>x.id===(D.hid||S.open));if(!p)return;
- if(D.pf){p[D.pf]=el.value;save();later();return}
- if(D.phf){p.phases.find(x=>x.id===D.phf).name=el.value;save();return}
- if(D.f&&tr){const t=p.tasks.find(x=>x.id===tr.dataset.t),f=D.f,v=el.value;
-  if(f==="days")t.days=Math.max(1,parseInt(v)||1);else if(f==="start"){if(v)t.start=v}else if(f==="end"){if(v)t.days=Math.max(1,diff(t.start,v)+1)}
-  else if(f==="pDays")t.pDays=Math.max(1,parseInt(v)||1);else if(f==="pStart"){if(v)t.pStart=v}else if(f==="pct")t.pct=Math.min(100,Math.max(0,parseInt(v)||0));else t[f]=v;
-  autoStatus(p);save();later()}});
-document.addEventListener("input",e=>{if(e.target.id==="q"){S.q=e.target.value;$("#pl").innerHTML=prow()}});
-document.addEventListener("dragstart",e=>{const c=e.target.closest&&e.target.closest("[data-drag]");if(c)e.dataTransfer.setData("text/plain",c.dataset.drag)});
-document.addEventListener("dragover",e=>{if(e.target.closest&&e.target.closest("[data-drop]"))e.preventDefault()});
-document.addEventListener("drop",e=>{const c=e.target.closest&&e.target.closest("[data-drop]"),p=cur();if(!c||!p)return;e.preventDefault();
- const t=p.tasks.find(x=>x.id===e.dataTransfer.getData("text/plain"));if(!t)return;const k=c.dataset.drop;if(k==="Completed")t.pct=100;else if(k==="In Progress")t.pct=t.pct>0&&t.pct<100?t.pct:50;else{t.pct=0;if(k==="Scheduled"&&t.start<=TD)t.start=addD(TD,1);if(k==="New Task"&&t.start>TD)t.start=TD}autoStatus(p);save();render()});
-document.addEventListener("dragstart",e=>{const c=e.target.closest&&e.target.closest("[data-drag]");if(c)c.classList.add("drag")});
-document.addEventListener("dragover",e=>{const c=e.target.closest&&e.target.closest("[data-drop]");document.querySelectorAll(".kc.over").forEach(x=>{if(x!==c)x.classList.remove("over")});if(c)c.classList.add("over")});
-document.addEventListener("dragend",()=>document.querySelectorAll(".drag,.over").forEach(x=>x.classList.remove("drag","over")));
-document.addEventListener("drop",()=>document.querySelectorAll(".over").forEach(x=>x.classList.remove("over")));
-var GP=false;
-function gpClose(f){GP=false;const q=$("#gpop"),b=$("#gsb");if(q)q.classList.remove("show");if(b){b.setAttribute("aria-expanded","false");if(f)b.focus({preventScroll:true})}}
-document.addEventListener("click",e=>{const T=e.target,b=T.closest&&T.closest("#gsb,#tplan,#tact,#prt,[data-ori]");
- if(!b){if(GP&&!(T.closest&&T.closest("#gpop")))gpClose();return}
- if(b.id==="gsb"){GP=!GP;const q=$("#gpop");q.classList.remove("st");q.classList.toggle("show",GP);b.setAttribute("aria-expanded",GP);if(GP)setTimeout(()=>{const f=$("#tplan");if(GP&&f)f.focus({preventScroll:true})},80);return}
- if(b.dataset.ori){S.ori=b.dataset.ori;save();document.querySelectorAll("[data-ori]").forEach(x=>x.classList.toggle("on",x===b));return}
- if(b.id==="prt"){gpClose();fit(true);setTimeout(()=>print(),80);return}
- const k=b.id==="tplan"?"showPlan":"showAct";b.setAttribute("aria-checked",b.getAttribute("aria-checked")!=="true");
- setTimeout(()=>keep(()=>{S[k]=S[k]===false;save()}),200)});
-$("#theme").onclick=()=>{const r=document.documentElement,d=(r.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"))==="dark";r.dataset.theme=d?"light":"dark";LS.set("tf_theme",r.dataset.theme)};{const th=LS.get("tf_theme");if(th)document.documentElement.dataset.theme=th}
-let _lv,_lk,_lk2,_tp;const cu=()=>{if(window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches)return;document.querySelectorAll(".kx b").forEach(el=>{const m=/^(\d+)(%?)$/.exec(el.textContent.trim());if(!m)return;const to=+m[1],t0=performance.now(),st=x=>{const k=Math.min(1,(x-t0)/900);el.textContent=Math.round(to*(1-Math.pow(1-k,3)))+m[2];if(k<1)requestAnimationFrame(st)};el.textContent="0"+m[2];requestAnimationFrame(st)})};
-{const _r=render;render=function(){_r();fitGW();{const k=S.view+"|"+S.open,k2=k+"|"+S.tab,ap=$("#app");
-if(k!==_lk){ap.classList.remove("vin");void ap.offsetWidth;ap.classList.add("vin");ap.onanimationend=e=>{if(e.target===ap)ap.classList.remove("vin")};if(S.view==="dash")cu()}
-else if(k2!==_lk2){const tc=$(".tc");if(tc)tc.classList.add("tcin");const gl=$(".gtl");if(gl)gl.classList.add("gin");if(GP)gpClose()}
-const tb=$(".tabs"),on=tb&&tb.querySelector("a.on"),ind=tb&&tb.querySelector(".tbi");
-if(on&&ind){const L=on.offsetLeft,W=on.offsetWidth,go=_tp&&k===_lk&&k2!==_lk2;if(go){ind.style.cssText=`left:${_tp[0]}px;width:${_tp[1]}px;transition:none`;void ind.offsetWidth}else ind.style.transition="none";ind.style.left=L+"px";ind.style.width=W+"px";if(go)ind.style.transition="";_tp=[L,W]}else _tp=null;
-_lk=k;_lk2=k2}document.querySelectorAll("[data-tab],[data-o]").forEach(e=>{if(!e.hasAttribute("tabindex")&&!/^(BUTTON|INPUT|SELECT)$/.test(e.tagName)){e.tabIndex=0;e.setAttribute("role",e.tagName==="TR"?"link":"button")}})}}
-const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],sd=d=>{const[y,m,x]=d.split("-");return x+" "+MON[+m-1]+" "+y.slice(2)};
-function psum(ts,ph,rs){if(!ts.length)return"";const s=ts.reduce((m,t)=>t.start<m?t.start:m,ts[0].start),e=ts.reduce((m,t)=>end(t)>m?end(t):m,end(ts[0]));
- let o=`<div class="bar sum" style="left:${diff(rs,s)*DW}px;width:${(diff(s,e)+1)*DW}px;background:${ph.color}"></div>`;
- const pe=ts.reduce((m,t)=>pE(t)>m?pE(t):m,pE(ts[0])),os=pe<s?s:addD(pe,1);if(e>=os)o+=`<div class="bar sum" style="left:${diff(rs,os)*DW}px;width:${(diff(os,e)+1)*DW}px;background:#dc2626;opacity:1"></div>`;return o}
+document.addEventListener("keydown", (e) => {
+  if (
+    (e.key === "Enter" || e.key === " ") &&
+    e.target.matches &&
+    e.target.matches("[data-nav],[data-tab],[data-o]")
+  ) {
+    e.preventDefault();
+    e.target.click();
+  }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target,
+    D = el.dataset,
+    tr = el.closest("tr[data-t]");
+  if (el.id === "fs") {
+    S.fs = el.value;
+    save();
+    render();
+    return;
+  }
+  const p = S.projects.find((x) => x.id === (D.hid || S.open));
+  if (!p) return;
+  if (D.pf) {
+    p[D.pf] = el.value;
+    save();
+    later();
+    return;
+  }
+  if (D.phf) {
+    p.phases.find((x) => x.id === D.phf).name = el.value;
+    save();
+    return;
+  }
+  if (D.f && tr) {
+    const t = p.tasks.find((x) => x.id === tr.dataset.t),
+      f = D.f,
+      v = el.value;
+    if (f === "days") t.days = Math.max(1, parseInt(v) || 1);
+    else if (f === "start") {
+      if (v) t.start = v;
+    } else if (f === "end") {
+      if (v) t.days = Math.max(1, diff(t.start, v) + 1);
+    } else if (f === "pDays") t.pDays = Math.max(1, parseInt(v) || 1);
+    else if (f === "pStart") {
+      if (v) t.pStart = v;
+    } else if (f === "pct") t.pct = Math.min(100, Math.max(0, parseInt(v) || 0));
+    else t[f] = v;
+    autoStatus(p);
+    save();
+    later();
+  }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "q") {
+    S.q = e.target.value;
+    $("#pl").innerHTML = prow();
+  }
+});
+document.addEventListener("dragstart", (e) => {
+  const c = e.target.closest && e.target.closest("[data-drag]");
+  if (c) e.dataTransfer.setData("text/plain", c.dataset.drag);
+});
+document.addEventListener("dragover", (e) => {
+  if (e.target.closest && e.target.closest("[data-drop]")) e.preventDefault();
+});
+document.addEventListener("drop", (e) => {
+  const c = e.target.closest && e.target.closest("[data-drop]"),
+    p = cur();
+  if (!c || !p) return;
+  e.preventDefault();
+  const t = p.tasks.find((x) => x.id === e.dataTransfer.getData("text/plain"));
+  if (!t) return;
+  const k = c.dataset.drop;
+  if (k === "Completed") t.pct = 100;
+  else if (k === "In Progress") t.pct = t.pct > 0 && t.pct < 100 ? t.pct : 50;
+  else {
+    t.pct = 0;
+    if (k === "Scheduled" && t.start <= TD) t.start = addD(TD, 1);
+    if (k === "New Task" && t.start > TD) t.start = TD;
+  }
+  autoStatus(p);
+  save();
+  render();
+});
+document.addEventListener("dragstart", (e) => {
+  const c = e.target.closest && e.target.closest("[data-drag]");
+  if (c) c.classList.add("drag");
+});
+document.addEventListener("dragover", (e) => {
+  const c = e.target.closest && e.target.closest("[data-drop]");
+  document.querySelectorAll(".kc.over").forEach((x) => {
+    if (x !== c) x.classList.remove("over");
+  });
+  if (c) c.classList.add("over");
+});
+document.addEventListener("dragend", () =>
+  document.querySelectorAll(".drag,.over").forEach((x) => x.classList.remove("drag", "over")),
+);
+document.addEventListener("drop", () =>
+  document.querySelectorAll(".over").forEach((x) => x.classList.remove("over")),
+);
+/* ======================================================================
+   8. GANTT SETTINGS POPOVER
+   ====================================================================== */
+
+var GP = false;
+function gpClose(f) {
+  GP = false;
+  const q = $("#gpop"),
+    b = $("#gsb");
+  if (q) q.classList.remove("show");
+  if (b) {
+    b.setAttribute("aria-expanded", "false");
+    if (f) b.focus({ preventScroll: true });
+  }
+}
+document.addEventListener("click", (e) => {
+  const T = e.target,
+    b = T.closest && T.closest("#gsb,#tplan,#tact,#prt,[data-ori]");
+  if (!b) {
+    if (GP && !(T.closest && T.closest("#gpop"))) gpClose();
+    return;
+  }
+  if (b.id === "gsb") {
+    GP = !GP;
+    const q = $("#gpop");
+    q.classList.remove("st");
+    q.classList.toggle("show", GP);
+    b.setAttribute("aria-expanded", GP);
+    if (GP)
+      setTimeout(() => {
+        const f = $("#tplan");
+        if (GP && f) f.focus({ preventScroll: true });
+      }, 80);
+    return;
+  }
+  if (b.dataset.ori) {
+    S.ori = b.dataset.ori;
+    save();
+    document.querySelectorAll("[data-ori]").forEach((x) => x.classList.toggle("on", x === b));
+    return;
+  }
+  if (b.id === "prt") {
+    gpClose();
+    fit(true);
+    setTimeout(() => print(), 80);
+    return;
+  }
+  const k = b.id === "tplan" ? "showPlan" : "showAct";
+  b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true");
+  setTimeout(
+    () =>
+      keep(() => {
+        S[k] = S[k] === false;
+        save();
+      }),
+    200,
+  );
+});
+$("#theme").onclick = () => {
+  const r = document.documentElement,
+    d =
+      (r.dataset.theme || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light")) === "dark";
+  r.dataset.theme = d ? "light" : "dark";
+  LS.set("tf_theme", r.dataset.theme);
+};
+{
+  const th = LS.get("tf_theme");
+  if (th) document.documentElement.dataset.theme = th;
+}
+/* ======================================================================
+   9. MOTION
+   Wraps render() to animate view/tab changes and slide the tab indicator.
+   ====================================================================== */
+
+let _lv, _lk, _lk2, _tp;
+const cu = () => {
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  document.querySelectorAll(".kx b").forEach((el) => {
+    const m = /^(\d+)(%?)$/.exec(el.textContent.trim());
+    if (!m) return;
+    const to = +m[1],
+      t0 = performance.now(),
+      st = (x) => {
+        const k = Math.min(1, (x - t0) / 900);
+        el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))) + m[2];
+        if (k < 1) requestAnimationFrame(st);
+      };
+    el.textContent = "0" + m[2];
+    requestAnimationFrame(st);
+  });
+};
+{
+  const _r = render;
+  render = function () {
+    _r();
+    fitGW();
+    {
+      const k = S.view + "|" + S.open,
+        k2 = k + "|" + S.tab,
+        ap = $("#app");
+      if (k !== _lk) {
+        ap.classList.remove("vin");
+        void ap.offsetWidth;
+        ap.classList.add("vin");
+        ap.onanimationend = (e) => {
+          if (e.target === ap) ap.classList.remove("vin");
+        };
+        if (S.view === "dash") cu();
+      } else if (k2 !== _lk2) {
+        const tc = $(".tc");
+        if (tc) tc.classList.add("tcin");
+        const gl = $(".gtl");
+        if (gl) gl.classList.add("gin");
+        if (GP) gpClose();
+      }
+      const tb = $(".tabs"),
+        on = tb && tb.querySelector("a.on"),
+        ind = tb && tb.querySelector(".tbi");
+      if (on && ind) {
+        const L = on.offsetLeft,
+          W = on.offsetWidth,
+          go = _tp && k === _lk && k2 !== _lk2;
+        if (go) {
+          ind.style.cssText = `left:${_tp[0]}px;width:${_tp[1]}px;transition:none`;
+          void ind.offsetWidth;
+        } else ind.style.transition = "none";
+        ind.style.left = L + "px";
+        ind.style.width = W + "px";
+        if (go) ind.style.transition = "";
+        _tp = [L, W];
+      } else _tp = null;
+      _lk = k;
+      _lk2 = k2;
+    }
+    document.querySelectorAll("[data-tab],[data-o]").forEach((e) => {
+      if (!e.hasAttribute("tabindex") && !/^(BUTTON|INPUT|SELECT)$/.test(e.tagName)) {
+        e.tabIndex = 0;
+        e.setAttribute("role", e.tagName === "TR" ? "link" : "button");
+      }
+    });
+  };
+}
+/* ======================================================================
+   10. PRINT ENGINE
+   Splits the Gantt into sheets cut on week lines, sized for the chosen paper.
+   ====================================================================== */
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  sd = (d) => {
+    const [y, m, x] = d.split("-");
+    return x + " " + MON[+m - 1] + " " + y.slice(2);
+  };
+function psum(ts, ph, rs) {
+  if (!ts.length) return "";
+  const s = ts.reduce((m, t) => (t.start < m ? t.start : m), ts[0].start),
+    e = ts.reduce((m, t) => (end(t) > m ? end(t) : m), end(ts[0]));
+  let o = `<div class="bar sum" style="left:${diff(rs, s) * DW}px;width:${(diff(s, e) + 1) * DW}px;background:${ph.color}"></div>`;
+  const pe = ts.reduce((m, t) => (pE(t) > m ? pE(t) : m), pE(ts[0])),
+    os = pe < s ? s : addD(pe, 1);
+  if (e >= os)
+    o += `<div class="bar sum" style="left:${diff(rs, os) * DW}px;width:${(diff(os, e) + 1) * DW}px;background:#dc2626;opacity:1"></div>`;
+  return o;
+}
 /* Print: every sheet has the same banner, header row, row height and week-aligned timeline slice, so sheets can be butted together. */
-function fit(on){
- document.querySelectorAll("#pp,#pgs").forEach(x=>x.remove());document.body.classList.remove("printing");
- const g=$("#gw"),p=cur();if(!on||!g||!p)return;
- const PL=S.showPlan!==false,AC=S.showAct!==false,rs=g.dataset.rs,n=+g.dataset.n;
- const PPR={legal:[8.5,14],letter:[8.5,11],a4:[8.27,11.69],a3:[11.69,16.54],tabloid:[11,17]},[pa,pb]=PPR[S.paper]||PPR.legal,LS=S.ori!=="p",
-  pw=LS?Math.max(pa,pb):Math.min(pa,pb),phh=LS?Math.min(pa,pb):Math.max(pa,pb),VW=Math.floor((pw-.5)*96)-10,VH=Math.floor((phh-.5)*96)-10;
- const st=document.createElement("style");st.id="pgs";st.textContent=`@page{size:${pw}in ${phh}in;margin:.25in}`;document.head.append(st);
- /* rows */
- const rows=[];p.phases.forEach((h,pi)=>{const ts=p.tasks.filter(t=>t.ph===h.id),no=pi+(p.z?0:1);rows.push({k:"p",h,ts,no});ts.forEach((t,ti)=>rows.push({k:"t",t,h,no:no+"."+(ti+1)}))});
- if(!rows.length)return;
- const BH=46,HH=30,R=rows.length,AH=VH-BH-HH;let rpc=R,nc=1,rh=AH/R;
- if(rh<15){rpc=Math.floor(AH/15);nc=Math.ceil(R/rpc);rpc=Math.ceil(R/nc);rh=AH/rpc}rh=Math.min(rh,34);
- const fs=Math.max(8,Math.min(13,rh*.44)),sc=fs/12;
- /* info columns (first sheet column only) */
- const C=[["Task",250,"n"],["Assigned",92,"a"]].concat(PL?[["Plan Start",80,"ps"],["Plan D.",44,"pd"],["Var.",62,"v"]]:[]).concat(AC?[["Act. Start",80,"as"],["Act. D.",44,"ad"],["Act. End",80,"ae"]]:[]).concat([["%",36,"pc"]]);
- const cw=C.map(c=>c[1]*sc),minIW=cw.reduce((a,b)=>a+b,0);
- /* horizontal: whole weeks per sheet so cuts fall on gridlines and every sheet is filled edge to edge */
- const dw0=Math.max(10,Math.min(30,DW*sc)),k=Math.max(1,Math.round(VW/(7*dw0))),dw=VW/(7*k);
- let k1=Math.max(1,Math.floor((VW-minIW)/(7*dw)));const IW=VW-k1*7*dw;
- cw[0]=Math.max(90,IW-cw.slice(1).reduce((a,b)=>a+b,0));
- const W=Math.ceil(n/7),cols=[{w0:0,wk:k1,first:1}];for(let w=k1;w<W;w+=k)cols.push({w0:w,wk:k});
- const chunks=[];for(let i=0;i<R;i+=rpc)chunks.push(rows.slice(i,i+rpc));
- const T=chunks.length*cols.length,tx=diff(rs,TD),tl=tx>=0&&tx<n?`<div class="today" style="left:${tx*DW+DW/2}px"></div>`:"";
- const cell=(w,h,c)=>`<div class="c ${c||""}" style="width:${w}px">${h}</div>`;
- const info=r=>{if(r.k==="p"){const ts=r.ts,gg=ts.length?Math.round(ts.reduce((a,t)=>a+t.days*t.pct,0)/ts.reduce((a,t)=>a+t.days,0)):0;
-   return cell(cw[0],`<b>${r.no}</b>&nbsp; ${esc(r.h.name)} <i class="pcp">${gg}%</i>`)+C.slice(1).map((c,j)=>cell(cw[j+1],"")).join("")}
-  const t=r.t,v=diff(pE(t),end(t)),V={a:esc(t.asg||""),ps:sd(pS(t)),pd:pD(t),v:v>0?"+"+v+"d late":v<0?-v+"d early":"On Plan",as:sd(t.start),ad:t.days,ae:sd(end(t)),pc:t.pct+"%"};
-  return cell(cw[0],`<span class="nn">${r.no}</span> ${esc(t.name)}`)+C.slice(1).map((c,j)=>cell(cw[j+1],V[c[2]],c[2]==="v"&&v>0?"od":"")).join("")};
- const sheet=(ch,ri,ci,cp,N)=>{const days=Math.max(0,Math.min(cp.wk*7,n-cp.w0*7)),tw=days*dw,left=cp.first?IW:0,sx=dw/DW,sy=rh/35;
-  const hdr=(cp.first?C.map((c,j)=>cell(cw[j],c[0])).join(""):"")+`<div class="tc" style="width:${tw}px;height:${HH}px">${Array.from({length:Math.ceil(days/7)},(_,i)=>`<div class="wl" style="left:${i*7*dw}px;width:${7*dw}px">${sd(addD(rs,(cp.w0+i)*7))}</div>`).join("")}${tx>=cp.w0*7&&tx<cp.w0*7+days?`<div class="tm" style="left:${(tx-cp.w0*7)*dw+dw/2}px"></div>`:""}</div>`;
-  const body=ch.map(r=>`<div class="r${r.k==="p"?" ph":""}" style="height:${rh}px;line-height:${rh-1}px">${cp.first?info(r):""}<div class="tc" style="width:${tw}px;height:${rh}px"><div class="scl" style="width:${n*DW}px;transform:translateX(${-cp.w0*7*dw}px) scale(${sx},${sy})">${r.k==="p"?psum(r.ts,r.h,rs):bars(r.t,r.h,rs,PL)}${tl}</div></div></div>`).join("");
-  const grid=Array.from({length:Math.ceil(days/7)+1},(_,i)=>`<div class="gl" style="left:${left+Math.min(i*7*dw,tw)}px"></div>`).join("");
-  const sub=`Project Schedule · sheet ${ri+1}-${ci+1} · page ${N} of ${T}`+(ci<cols.length-1?` · join → ${ri+1}-${ci+2}`:"")+(ri<chunks.length-1?` · join ↓ ${ri+2}-${ci+1}`:"")+(cp.first?`<span class="lgi"><i style="background:var(--ac)"></i>Actual</span><span class="lgi"><i style="background:#9aa4b5"></i>Planned</span><span class="lgi"><i style="background:#dc2626"></i>Beyond Plan</span><span class="lgi"><i style="background:#dc2626;width:2px"></i>Today</span>`:"");
-  const lead=ri===0&&ci===0,meta=lead?`<div class="bm">${[["Project ID",p.code],["Client",p.client||"—"],["Owner",p.owner||"—"],["Status",stOf(p)],["Due",fd(span(p)[1])],["Progress",prog(p)+"%"],["Printed",fd(TD)]].map(([a,b])=>`<span><small>${a}</small><b>${esc(b)}</b></span>`).join("")}</div>`:"";
-  const el=document.createElement("div");el.className="sheet";el.style.cssText=`width:${VW}px;height:${VH}px;font-size:${fs}px`;
-  el.innerHTML=`<div class="bn" style="height:${BH}px"><div>${lead?`<h2>${esc(p.name)}</h2>`:""}<small>${sub}</small></div>${meta}</div><div class="hd" style="top:${BH}px;height:${HH}px">${hdr}</div><div class="bd" style="top:${BH+HH}px">${body}</div><div class="gls" style="top:${BH}px">${grid}</div>`;return el};
- const pp=document.createElement("div");pp.id="pp";let N=0;chunks.forEach((ch,ri)=>cols.forEach((cp,ci)=>pp.append(sheet(ch,ri,ci,cp,++N))));
- $("#app").append(pp);document.body.classList.add("printing")}
-document.addEventListener("change",e=>{if(e.target.id==="paper"){S.paper=e.target.value;save()}if(e.target.id==="ori"){S.ori=e.target.value;save()}});
-addEventListener("beforeprint",()=>fit(true));
-addEventListener("afterprint",()=>fit(false));
-let DR=null;const dRow=e=>e.target.closest&&e.target.closest("tr[data-t],tr[data-ph],tr[data-adds]");
-document.addEventListener("dragstart",e=>{const h=e.target.closest&&e.target.closest(".dg");if(!h)return;DR={k:h.dataset.dt?"t":"p",id:h.dataset.dt||h.dataset.dp};e.dataTransfer.setData("text/plain","row");e.dataTransfer.effectAllowed="move";const r=h.closest("tr");if(r)e.dataTransfer.setDragImage(r,20,10)});
-document.addEventListener("dragover",e=>{if(!DR)return;const r=dRow(e);if(!r)return;e.preventDefault();document.querySelectorAll(".dov").forEach(x=>x.classList.remove("dov"));r.classList.add("dov")});
-document.addEventListener("dragend",()=>{DR=null;document.querySelectorAll(".dov").forEach(x=>x.classList.remove("dov"))});
-document.addEventListener("drop",e=>{if(!DR)return;const r=dRow(e),p=cur(),d=DR;DR=null;if(!r||!p)return;e.preventDefault();
- keep(()=>{if(d.k==="t"){const t=p.tasks.find(x=>x.id===d.id);if(!t||r.dataset.t===d.id)return;p.tasks=p.tasks.filter(x=>x!==t);
-   if(r.dataset.t){const o=p.tasks.find(x=>x.id===r.dataset.t);t.ph=o.ph;p.tasks.splice(p.tasks.indexOf(o),0,t)}
-   else if(r.dataset.ph){t.ph=r.dataset.ph;const i=p.tasks.findIndex(x=>x.ph===t.ph);i<0?p.tasks.push(t):p.tasks.splice(i,0,t)}
-   else{t.ph=r.dataset.adds;const i=p.tasks.map(x=>x.ph).lastIndexOf(t.ph);i<0?p.tasks.push(t):p.tasks.splice(i+1,0,t)}}
-  else{const tid=r.dataset.ph||r.dataset.adds||(p.tasks.find(x=>x.id===r.dataset.t)||{}).ph;if(!tid||tid===d.id)return;
-   const ph=p.phases.find(x=>x.id===d.id);p.phases=p.phases.filter(x=>x!==ph);const i=p.phases.findIndex(x=>x.id===tid);p.phases.splice(r.dataset.ph?i:i+1,0,ph)}
-  save()})});
-// new project modal
-const ids=["tpl","name","code","start","client","ctype","owner","pri"],fv=k=>$("#f_"+k).value.trim();
-function fillTpl(){$("#f_tpl").innerHTML='<option value="">Blank Project</option>'+TPLS.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");$("#f_tplw").hidden=!TPLS.length}fillTpl();$("#f_ctype").innerHTML=opts(CT,"Commercial");$("#f_pri").innerHTML=opts(PRI,"Medium");
-$("#newb").onclick=()=>$("#newb").__o();
-document.addEventListener("click",e=>{if(e.target.id==="newb2"||e.target.id==="addp")$("#newb").__o()});
-$("#newb").__o=()=>{fillTpl();$("#f_tpl").value="";ids.forEach(k=>{if(!["tpl","ctype","pri"].includes(k))$("#f_"+k).value=""});$("#f_start").value=TD;$("#modal").classList.add("on");$("#f_name").focus()};
-$("#cancel").onclick=()=>$("#modal").classList.remove("on");
-addEventListener("keydown",e=>{if(e.key==="Escape"){gpClose(1);$("#modal").classList.remove("on")}});
-$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")$("#modal").classList.remove("on")});
-$("#create").onclick=()=>{if(!fv("name")){alert("Please enter a project name.");return}
- const p=mk({name:fv("name"),code:fv("code")||nextCode(),client:fv("client"),ctype:fv("ctype"),owner:fv("owner"),pri:fv("pri"),start:fv("start")||TD},(TPLS.find(x=>x.id===fv("tpl"))||{}).data||null);
- S.projects.unshift(p);S.open=p.id;S.view="detail";S.tab="gantt";save();$("#modal").classList.remove("on");render()};
+function fit(on) {
+  document.querySelectorAll("#pp,#pgs").forEach((x) => x.remove());
+  document.body.classList.remove("printing");
+  const g = $("#gw"),
+    p = cur();
+  if (!on || !g || !p) return;
+  const PL = S.showPlan !== false,
+    AC = S.showAct !== false,
+    rs = g.dataset.rs,
+    n = +g.dataset.n;
+  const PPR = {
+      legal: [8.5, 14],
+      letter: [8.5, 11],
+      a4: [8.27, 11.69],
+      a3: [11.69, 16.54],
+      tabloid: [11, 17],
+    },
+    [pa, pb] = PPR[S.paper] || PPR.legal,
+    LS = S.ori !== "p",
+    pw = LS ? Math.max(pa, pb) : Math.min(pa, pb),
+    phh = LS ? Math.min(pa, pb) : Math.max(pa, pb),
+    VW = Math.floor((pw - 0.5) * 96) - 10,
+    VH = Math.floor((phh - 0.5) * 96) - 10;
+  const st = document.createElement("style");
+  st.id = "pgs";
+  st.textContent = `@page{size:${pw}in ${phh}in;margin:.25in}`;
+  document.head.append(st);
+  /* rows */
+  const rows = [];
+  p.phases.forEach((h, pi) => {
+    const ts = p.tasks.filter((t) => t.ph === h.id),
+      no = pi + (p.z ? 0 : 1);
+    rows.push({ k: "p", h, ts, no });
+    ts.forEach((t, ti) => rows.push({ k: "t", t, h, no: no + "." + (ti + 1) }));
+  });
+  if (!rows.length) return;
+  const BH = 46,
+    HH = 30,
+    R = rows.length,
+    AH = VH - BH - HH;
+  let rpc = R,
+    nc = 1,
+    rh = AH / R;
+  if (rh < 15) {
+    rpc = Math.floor(AH / 15);
+    nc = Math.ceil(R / rpc);
+    rpc = Math.ceil(R / nc);
+    rh = AH / rpc;
+  }
+  rh = Math.min(rh, 34);
+  const fs = Math.max(8, Math.min(13, rh * 0.44)),
+    sc = fs / 12;
+  /* info columns (first sheet column only) */
+  const C = [
+    ["Task", 250, "n"],
+    ["Assigned", 92, "a"],
+  ]
+    .concat(
+      PL
+        ? [
+            ["Plan Start", 80, "ps"],
+            ["Plan D.", 44, "pd"],
+            ["Var.", 62, "v"],
+          ]
+        : [],
+    )
+    .concat(
+      AC
+        ? [
+            ["Act. Start", 80, "as"],
+            ["Act. D.", 44, "ad"],
+            ["Act. End", 80, "ae"],
+          ]
+        : [],
+    )
+    .concat([["%", 36, "pc"]]);
+  const cw = C.map((c) => c[1] * sc),
+    minIW = cw.reduce((a, b) => a + b, 0);
+  /* horizontal: whole weeks per sheet so cuts fall on gridlines and every sheet is filled edge to edge */
+  const dw0 = Math.max(10, Math.min(30, DW * sc)),
+    k = Math.max(1, Math.round(VW / (7 * dw0))),
+    dw = VW / (7 * k);
+  let k1 = Math.max(1, Math.floor((VW - minIW) / (7 * dw)));
+  const IW = VW - k1 * 7 * dw;
+  cw[0] = Math.max(90, IW - cw.slice(1).reduce((a, b) => a + b, 0));
+  const W = Math.ceil(n / 7),
+    cols = [{ w0: 0, wk: k1, first: 1 }];
+  for (let w = k1; w < W; w += k) cols.push({ w0: w, wk: k });
+  const chunks = [];
+  for (let i = 0; i < R; i += rpc) chunks.push(rows.slice(i, i + rpc));
+  const T = chunks.length * cols.length,
+    tx = diff(rs, TD),
+    tl = tx >= 0 && tx < n ? `<div class="today" style="left:${tx * DW + DW / 2}px"></div>` : "";
+  const cell = (w, h, c) => `<div class="c ${c || ""}" style="width:${w}px">${h}</div>`;
+  const info = (r) => {
+    if (r.k === "p") {
+      const ts = r.ts,
+        gg = ts.length
+          ? Math.round(ts.reduce((a, t) => a + t.days * t.pct, 0) / ts.reduce((a, t) => a + t.days, 0))
+          : 0;
+      return (
+        cell(cw[0], `<b>${r.no}</b>&nbsp; ${esc(r.h.name)} <i class="pcp">${gg}%</i>`) +
+        C.slice(1)
+          .map((c, j) => cell(cw[j + 1], ""))
+          .join("")
+      );
+    }
+    const t = r.t,
+      v = diff(pE(t), end(t)),
+      V = {
+        a: esc(t.asg || ""),
+        ps: sd(pS(t)),
+        pd: pD(t),
+        v: v > 0 ? "+" + v + "d late" : v < 0 ? -v + "d early" : "On Plan",
+        as: sd(t.start),
+        ad: t.days,
+        ae: sd(end(t)),
+        pc: t.pct + "%",
+      };
+    return (
+      cell(cw[0], `<span class="nn">${r.no}</span> ${esc(t.name)}`) +
+      C.slice(1)
+        .map((c, j) => cell(cw[j + 1], V[c[2]], c[2] === "v" && v > 0 ? "od" : ""))
+        .join("")
+    );
+  };
+  const sheet = (ch, ri, ci, cp, N) => {
+    const days = Math.max(0, Math.min(cp.wk * 7, n - cp.w0 * 7)),
+      tw = days * dw,
+      left = cp.first ? IW : 0,
+      sx = dw / DW,
+      sy = rh / 35;
+    const hdr =
+      (cp.first ? C.map((c, j) => cell(cw[j], c[0])).join("") : "") +
+      `<div class="tc" style="width:${tw}px;height:${HH}px">${Array.from({ length: Math.ceil(days / 7) }, (_, i) => `<div class="wl" style="left:${i * 7 * dw}px;width:${7 * dw}px">${sd(addD(rs, (cp.w0 + i) * 7))}</div>`).join("")}${tx >= cp.w0 * 7 && tx < cp.w0 * 7 + days ? `<div class="tm" style="left:${(tx - cp.w0 * 7) * dw + dw / 2}px"></div>` : ""}</div>`;
+    const body = ch
+      .map(
+        (r) =>
+          `<div class="r${r.k === "p" ? " ph" : ""}" style="height:${rh}px;line-height:${rh - 1}px">${cp.first ? info(r) : ""}<div class="tc" style="width:${tw}px;height:${rh}px"><div class="scl" style="width:${n * DW}px;transform:translateX(${-cp.w0 * 7 * dw}px) scale(${sx},${sy})">${r.k === "p" ? psum(r.ts, r.h, rs) : bars(r.t, r.h, rs, PL)}${tl}</div></div></div>`,
+      )
+      .join("");
+    const grid = Array.from(
+      { length: Math.ceil(days / 7) + 1 },
+      (_, i) => `<div class="gl" style="left:${left + Math.min(i * 7 * dw, tw)}px"></div>`,
+    ).join("");
+    const sub =
+      `Project Schedule · sheet ${ri + 1}-${ci + 1} · page ${N} of ${T}` +
+      (ci < cols.length - 1 ? ` · join → ${ri + 1}-${ci + 2}` : "") +
+      (ri < chunks.length - 1 ? ` · join ↓ ${ri + 2}-${ci + 1}` : "") +
+      (cp.first
+        ? `<span class="lgi"><i style="background:var(--ac)"></i>Actual</span><span class="lgi"><i style="background:#9aa4b5"></i>Planned</span><span class="lgi"><i style="background:#dc2626"></i>Beyond Plan</span><span class="lgi"><i style="background:#dc2626;width:2px"></i>Today</span>`
+        : "");
+    const lead = ri === 0 && ci === 0,
+      meta = lead
+        ? `<div class="bm">${[
+            ["Project ID", p.code],
+            ["Client", p.client || "—"],
+            ["Owner", p.owner || "—"],
+            ["Status", stOf(p)],
+            ["Due", fd(span(p)[1])],
+            ["Progress", prog(p) + "%"],
+            ["Printed", fd(TD)],
+          ]
+            .map(([a, b]) => `<span><small>${a}</small><b>${esc(b)}</b></span>`)
+            .join("")}</div>`
+        : "";
+    const el = document.createElement("div");
+    el.className = "sheet";
+    el.style.cssText = `width:${VW}px;height:${VH}px;font-size:${fs}px`;
+    el.innerHTML = `<div class="bn" style="height:${BH}px"><div>${lead ? `<h2>${esc(p.name)}</h2>` : ""}<small>${sub}</small></div>${meta}</div><div class="hd" style="top:${BH}px;height:${HH}px">${hdr}</div><div class="bd" style="top:${BH + HH}px">${body}</div><div class="gls" style="top:${BH}px">${grid}</div>`;
+    return el;
+  };
+  const pp = document.createElement("div");
+  pp.id = "pp";
+  let N = 0;
+  chunks.forEach((ch, ri) => cols.forEach((cp, ci) => pp.append(sheet(ch, ri, ci, cp, ++N))));
+  $("#app").append(pp);
+  document.body.classList.add("printing");
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id === "paper") {
+    S.paper = e.target.value;
+    save();
+  }
+  if (e.target.id === "ori") {
+    S.ori = e.target.value;
+    save();
+  }
+});
+addEventListener("beforeprint", () => fit(true));
+addEventListener("afterprint", () => fit(false));
+/* ======================================================================
+   11. DRAG TO REORDER
+   Phases and tasks in the Gantt table.
+   ====================================================================== */
+
+let DR = null;
+const dRow = (e) => e.target.closest && e.target.closest("tr[data-t],tr[data-ph],tr[data-adds]");
+document.addEventListener("dragstart", (e) => {
+  const h = e.target.closest && e.target.closest(".dg");
+  if (!h) return;
+  DR = { k: h.dataset.dt ? "t" : "p", id: h.dataset.dt || h.dataset.dp };
+  e.dataTransfer.setData("text/plain", "row");
+  e.dataTransfer.effectAllowed = "move";
+  const r = h.closest("tr");
+  if (r) e.dataTransfer.setDragImage(r, 20, 10);
+});
+document.addEventListener("dragover", (e) => {
+  if (!DR) return;
+  const r = dRow(e);
+  if (!r) return;
+  e.preventDefault();
+  document.querySelectorAll(".dov").forEach((x) => x.classList.remove("dov"));
+  r.classList.add("dov");
+});
+document.addEventListener("dragend", () => {
+  DR = null;
+  document.querySelectorAll(".dov").forEach((x) => x.classList.remove("dov"));
+});
+document.addEventListener("drop", (e) => {
+  if (!DR) return;
+  const r = dRow(e),
+    p = cur(),
+    d = DR;
+  DR = null;
+  if (!r || !p) return;
+  e.preventDefault();
+  keep(() => {
+    if (d.k === "t") {
+      const t = p.tasks.find((x) => x.id === d.id);
+      if (!t || r.dataset.t === d.id) return;
+      p.tasks = p.tasks.filter((x) => x !== t);
+      if (r.dataset.t) {
+        const o = p.tasks.find((x) => x.id === r.dataset.t);
+        t.ph = o.ph;
+        p.tasks.splice(p.tasks.indexOf(o), 0, t);
+      } else if (r.dataset.ph) {
+        t.ph = r.dataset.ph;
+        const i = p.tasks.findIndex((x) => x.ph === t.ph);
+        i < 0 ? p.tasks.push(t) : p.tasks.splice(i, 0, t);
+      } else {
+        t.ph = r.dataset.adds;
+        const i = p.tasks.map((x) => x.ph).lastIndexOf(t.ph);
+        i < 0 ? p.tasks.push(t) : p.tasks.splice(i + 1, 0, t);
+      }
+    } else {
+      const tid = r.dataset.ph || r.dataset.adds || (p.tasks.find((x) => x.id === r.dataset.t) || {}).ph;
+      if (!tid || tid === d.id) return;
+      const ph = p.phases.find((x) => x.id === d.id);
+      p.phases = p.phases.filter((x) => x !== ph);
+      const i = p.phases.findIndex((x) => x.id === tid);
+      p.phases.splice(r.dataset.ph ? i : i + 1, 0, ph);
+    }
+    save();
+  });
+});
+/* ======================================================================
+   12. NEW PROJECT DIALOG
+   ====================================================================== */
+
+const ids = ["tpl", "name", "code", "start", "client", "ctype", "owner", "pri"],
+  fv = (k) => $("#f_" + k).value.trim();
+function fillTpl() {
+  $("#f_tpl").innerHTML =
+    '<option value="">Blank Project</option>' +
+    TPLS.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+  $("#f_tplw").hidden = !TPLS.length;
+}
+fillTpl();
+$("#f_ctype").innerHTML = opts(CT, "Commercial");
+$("#f_pri").innerHTML = opts(PRI, "Medium");
+$("#newb").onclick = () => $("#newb").__o();
+document.addEventListener("click", (e) => {
+  if (e.target.id === "newb2" || e.target.id === "addp") $("#newb").__o();
+});
+$("#newb").__o = () => {
+  fillTpl();
+  $("#f_tpl").value = "";
+  ids.forEach((k) => {
+    if (!["tpl", "ctype", "pri"].includes(k)) $("#f_" + k).value = "";
+  });
+  $("#f_start").value = TD;
+  $("#modal").classList.add("on");
+  $("#f_name").focus();
+};
+$("#cancel").onclick = () => $("#modal").classList.remove("on");
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    gpClose(1);
+    $("#modal").classList.remove("on");
+  }
+});
+$("#modal").addEventListener("click", (e) => {
+  if (e.target.id === "modal") $("#modal").classList.remove("on");
+});
+$("#create").onclick = () => {
+  if (!fv("name")) {
+    alert("Please enter a project name.");
+    return;
+  }
+  const p = mk(
+    {
+      name: fv("name"),
+      code: fv("code") || nextCode(),
+      client: fv("client"),
+      ctype: fv("ctype"),
+      owner: fv("owner"),
+      pri: fv("pri"),
+      start: fv("start") || TD,
+    },
+    (TPLS.find((x) => x.id === fv("tpl")) || {}).data || null,
+  );
+  S.projects.unshift(p);
+  S.open = p.id;
+  S.view = "detail";
+  S.tab = "gantt";
+  save();
+  $("#modal").classList.remove("on");
+  render();
+};
+/* ======================================================================
+   13. START-UP
+   ====================================================================== */
+
 /* first render() is called by auth.js after sign-in */
