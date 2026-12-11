@@ -11,8 +11,9 @@
  *   5. Avatars          photo or initials
  *   6. Settings menu    sidebar user box, profile, export backup
  *   7. Templates        save a project as a template, manage templates
- *   8. Account dialogs  Team & Access, Change Password
- *   9. Start-up
+ *   8. Presence         who is online (private Realtime channel) and last seen
+ *   9. Account dialogs  Team & Access (everyone sees the team; admins edit roles), Change Password
+ *  10. Start-up
  */
 
 /* auth.js — accounts, roles, cloud sync and session security (Supabase)
@@ -45,7 +46,10 @@
     pend = false,
     fails = 0,
     lockUntil = 0,
-    retries = 0;
+    retries = 0,
+    ONLINE = new Set(),
+    pch = null,
+    PRES = "off";
   const tfNote = () => {
     try {
       return sessionStorage.getItem("tf_note");
@@ -195,6 +199,9 @@
     arm();
     setInterval(poll, CFG.pollMs);
     live();
+    presenceStart();
+    touch();
+    setInterval(touch, 120000);
     document.addEventListener("visibilitychange", poll);
   }
   async function out(note) {
@@ -506,7 +513,7 @@
       r = b.getBoundingClientRect(),
       it = [
         ["pf", "Profile"],
-        ...(ME.role === "admin" ? [["tm", "Team & Access"]] : []),
+        ["tm", "Team & Access"],
         ["pw", "Change Password"],
         ["tp", "Manage Templates"],
         ["ex", "Export Backup"],
@@ -522,7 +529,7 @@
       it
         .map(
           ([k, l]) =>
-            `${k === "so" ? "<hr>" : ""}<button role="menuitem" class="mi${k === "so" ? " dg" : ""}" data-m="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC2[k]}</svg>${h(l)}</button>`,
+            `${k === "so" ? "<hr>" : ""}<button role="menuitem" class="mi${k === "so" ? " dg" : ""}" data-m="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC2[k]}</svg>${h(l)}${k === "tm" && ONLINE.size ? `<span class="bdg">${ONLINE.size} online</span>` : ""}</button>`,
         )
         .join("");
     document.body.appendChild(MN);
@@ -706,41 +713,115 @@
     const b = e.target.closest && e.target.closest("[data-savetpl]");
     if (b && ME && canEdit() && S.open) saveTpl(S.open);
   });
-  /* ---------- 8. Account dialogs (Team & Access · Change Password) ---------- */
+  /* ---------- 8. Presence (who is online) ---------- */
+  // A private Realtime channel: only signed-in, activated people can join (rules in supabase_setup.sql).
+  async function presenceStart() {
+    if (!sb.channel) return;
+    try {
+      await sb.realtime.setAuth();
+    } catch (e) {}
+    pch = sb.channel("tf-presence", { config: { private: true, presence: { key: ME.id } } });
+    const sync = () => {
+      ONLINE = new Set(Object.keys(pch.presenceState()));
+      paintOnline();
+    };
+    pch.on("presence", { event: "sync" }, sync).subscribe(async (st) => {
+      if (st === "SUBSCRIBED") {
+        PRES = "on";
+        await pch.track({ at: Date.now() });
+        sync();
+      } else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT") {
+        PRES = "off";
+        paintOnline();
+      }
+    });
+  }
+  const touch = () => {
+    if (ME && !document.hidden) sb.rpc("tf_touch").then(() => {}, () => {});
+  };
+  const ago = (ts) => {
+    const s = Math.max(0, (Date.now() - new Date(ts)) / 1000);
+    if (s < 90) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    if (s < 604800) return Math.round(s / 86400) + " d ago";
+    return new Date(ts).toLocaleDateString();
+  };
+  function paintOnline() {
+    const rows = [...document.querySelectorAll("tr[data-u]")];
+    let n = 0;
+    rows.forEach((tr) => {
+      const on = tr.dataset.u === ME.id || ONLINE.has(tr.dataset.u);
+      if (on) n++;
+      tr.querySelector(".pwrap").dataset.on = on ? "1" : "0";
+      tr.querySelector(".tst").innerHTML = on
+        ? '<span class="onl">Online</span>'
+        : h(tr.dataset.seen ? "Last seen " + ago(tr.dataset.seen) : "Offline");
+    });
+    const c = $a("#tcount");
+    if (c)
+      c.textContent =
+        `${n} online · ${rows.length} ${rows.length === 1 ? "member" : "members"}` +
+        (PRES === "on" ? "" : " · Live status unavailable, showing last seen");
+  }
+
+  /* ---------- 9. Account dialogs (Team & Access · Change Password) ---------- */
+  const ROLEKEY = `<div class="rolekey"><div><b>Administrator</b><span>Everything, including this page</span></div><div><b>Manager</b><span>Edit, and delete whole projects</span></div><div><b>Member</b><span>Edit; cannot delete projects</span></div><div><b>Viewer</b><span>Read-only</span></div></div>`;
   async function team() {
+    const adm = ME.role === "admin";
     const o = dlg(
-      `<h2>Team &amp; Access</h2><p class="sub">New users appear here after you create them in Supabase. Activate them and choose a role.</p><div id="tl" class="tmw">Loading…</div><div class="rolekey"><div><b>Administrator</b><span>Everything, including this page</span></div><div><b>Manager</b><span>Edit, and delete whole projects</span></div><div><b>Member</b><span>Edit; cannot delete projects</span></div><div><b>Viewer</b><span>Read-only</span></div></div><div class="ub"><button class="btn" id="dc">Close</button></div>`,
+      `<h2>Team &amp; Access</h2><p class="sub">${adm ? "Activate people and choose a role. Changes apply immediately." : "Everyone in your workspace. A green dot means online now."}</p><p class="tcount" id="tcount"></p><div id="tl" class="tmw">Loading…</div>${adm ? ROLEKEY : ""}<div class="ub"><button class="btn" id="dc">Close</button></div>`,
       "wide",
     );
     o.querySelector("#dc").onclick = () => o.remove();
     const { data, error } = await sb
         .from("taskflow_profiles")
-        .select("id,email,full_name,role,active,avatar")
+        .select("id,email,full_name,role,active,avatar,last_seen")
         .order("email"),
       box = o.querySelector("#tl");
     if (error || !data) return (box.textContent = "Could not load users.");
-    box.innerHTML = `<table><thead><tr><th>User</th><th>Role</th><th class="tac">Active</th></tr></thead><tbody>${data
+    const roleCell = (u) =>
+      adm
+        ? `<select class="tsel">${Object.keys(ROLE)
+            .map((r) => `<option value="${r}"${u.role === r ? " selected" : ""}>${h(ROLE[r])}</option>`)
+            .join("")}</select>`
+        : `<span class="rtag">${h(ROLE[u.role])}</span>`;
+    box.innerHTML = `<table><thead><tr><th>User</th><th>Status</th><th>Role</th>${adm ? '<th class="tac">Active</th>' : ""}</tr></thead><tbody>${data
       .map(
         (u) =>
-          `<tr data-u="${h(u.id)}"><td><div class="tu">${ava(u, "md")}<div class="tun"><b>${h(u.full_name || "")}</b><span>${h(u.email)}</span></div></div></td><td><select class="tsel" ${u.id === ME.id ? "disabled" : ""}>${Object.keys(
-            ROLE,
-          )
-            .map((r) => `<option value="${r}"${u.role === r ? " selected" : ""}>${h(ROLE[r])}</option>`)
-            .join(
-              "",
-            )}</select></td><td class="tac"><input type="checkbox" class="tg" aria-label="Active" ${u.active ? "checked" : ""} ${u.id === ME.id ? "disabled" : ""}></td></tr>`,
+          `<tr data-u="${h(u.id)}" data-seen="${h(u.last_seen || "")}"><td><div class="tu"><span class="pwrap" data-on="0">${ava(u, "md")}<i class="pdot"></i></span><div class="tun"><b>${h(u.full_name || "")}</b><span>${h(u.email)}</span></div></div></td><td class="tst"></td><td>${roleCell(u)}</td>${adm ? `<td class="tac"><input type="checkbox" class="tg" aria-label="Active" ${u.active ? "checked" : ""} ${u.id === ME.id ? "disabled" : ""}></td>` : ""}</tr>`,
       )
       .join("")}</tbody></table>`;
+    paintOnline();
+    const iv = setInterval(() => (document.body.contains(o) ? paintOnline() : clearInterval(iv)), 30000);
+    if (!adm) return;
     box.onchange = async (e) => {
       const tr = e.target.closest("tr[data-u]");
       if (!tr) return;
-      const { error } = await sb
-        .from("taskflow_profiles")
-        .update({ role: tr.querySelector("select").value, active: tr.querySelector("input").checked })
-        .eq("id", tr.dataset.u);
-      toast(error ? "Could not update that user." : "Saved.");
+      const id = tr.dataset.u,
+        sel = tr.querySelector("select"),
+        chk = tr.querySelector("input"),
+        prev = data.find((u) => u.id === id),
+        role = sel.value;
+      const { error } = await sb.from("taskflow_profiles").update({ role, active: chk.checked }).eq("id", id);
+      if (error) {
+        sel.value = prev.role;
+        chk.checked = prev.active;
+        return toast(/administrator/i.test(error.message || "") ? "At least one active administrator is required." : "Could not update that user.");
+      }
+      prev.role = role;
+      prev.active = chk.checked;
+      if (id === ME.id) {
+        ME = { ...ME, role };
+        userBox();
+        document.body.classList.toggle("ro", !canEdit());
+        o.remove();
+        return toast(`Your role is now ${ROLE[role]}.`);
+      }
+      toast("Saved.");
     };
   }
+
   function pwDialog() {
     const o = dlg(
       `<h2>Change Password</h2><div id="dm"></div><label>New Password<input id="d1" type="password" autocomplete="new-password"></label><label>Repeat Password<input id="d2" type="password" autocomplete="new-password"></label><div class="ub"><button class="btn" id="dc">Cancel</button><button class="btn p" id="ds">Update</button></div>`,
@@ -762,7 +843,7 @@
     };
   }
 
-  /* ---------- 9. Start-up ---------- */
+  /* ---------- 10. Start-up ---------- */
   if (!window.supabase || CFG.url.includes("YOUR-PROJECT")) {
     card(
       `<h2>Setup Needed</h2><p class="sub">${window.supabase ? "Open <b>auth.js</b> and paste your Supabase Project URL and publishable key into <b>CFG</b>." : "The sign-in library could not be loaded. Check your internet connection and reload."}</p>`,
