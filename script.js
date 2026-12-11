@@ -272,11 +272,47 @@ const when = (e) => {
   const d = diff(TD, e);
   return d < 0 ? `${-d}d late` : d === 0 ? "Today" : d === 1 ? "Tomorrow" : "in " + d + "d";
 };
+/* Dashboard filters: S.dq = { st, own, ct } */
+function dqFilter(list) {
+  const f = S.dq || {},
+    st = f.st || "all";
+  return list.filter((p) => {
+    const m = met(p);
+    return (
+      (st === "all" ||
+        (st === "active" && m.act < 100) ||
+        (st === "complete" && m.act >= 100) ||
+        (st === "behind" && m.h === "Behind") ||
+        (st === "watch" && m.h === "Watch")) &&
+      (!f.own || p.owner === f.own) &&
+      (!f.ct || p.ctype === f.ct)
+    );
+  });
+}
+function dqBar(n) {
+  const f = S.dq || {},
+    owners = [...new Set(S.projects.map((p) => p.owner).filter(Boolean))].sort(),
+    on = (f.st && f.st !== "all") || f.own || f.ct,
+    opt = (v, l, cur) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(l)}</option>`;
+  return `<div class="dq"><label>Status<select data-dq="st">${[
+    ["all", "All Projects"],
+    ["active", "Active"],
+    ["complete", "Completed"],
+    ["behind", "Behind Plan"],
+    ["watch", "On Watch"],
+  ]
+    .map(([v, l]) => opt(v, l, f.st || "all"))
+    .join(
+      "",
+    )}</select></label><label>Owner<select data-dq="own">${opt("", "All Owners", f.own || "")}${owners.map((o) => opt(o, o, f.own || "")).join("")}</select></label><label>Client Type<select data-dq="ct">${opt("", "All Types", f.ct || "")}${CT.map((c) => opt(c, c, f.ct || "")).join("")}</select></label>${on ? '<button class="btn" data-dqclear>Clear Filters</button>' : ""}<span class="sub">Showing ${n} of ${S.projects.length} projects</span></div>`;
+}
 function dash() {
   if (!S.projects.length)
-    return `<div class="card hero"><h3>Welcome to Taskflow</h3><p class="sub">You have no projects yet. Start from a template and track phases, tasks and progress on a Gantt chart.</p><button class="btn p" id="newb2">+ Create Your First Project</button></div>`;
-  const ps = S.projects,
-    M = ps.map(met),
+    return `<div class="card hero"><h3>Welcome to Taskflow</h3><p class="sub">You have no projects yet. Create one to track phases, tasks and progress on a Gantt chart.</p><button class="btn p" id="newb2">+ Create Your First Project</button></div>`;
+  const ps = dqFilter(S.projects);
+  if (!ps.length)
+    return `<div class="dsh nf">${dqBar(0)}<div class="card hero"><h3>No Matching Projects</h3><p class="sub">No projects match these filters.</p><button class="btn" data-dqclear>Clear Filters</button></div></div>`;
+  const M = ps.map(met),
     n = ps.length,
     all = M.flatMap((m) => m.open.map((t) => ({ t, p: m.p }))),
     srt = (a, b) => (end(a.t) < end(b.t) ? -1 : 1),
@@ -321,19 +357,38 @@ function dash() {
     ),
     R = Math.max(1, diff(lo, hi)),
     X = (d) => ((diff(lo, d) / R) * 100).toFixed(2);
+  // Axis ticks: weekly for short ranges, monthly otherwise. Labels closer than 7% are skipped.
+  const wk = R <= 150,
+    DAY = 864e5,
+    TKS = [];
   let lx = -99,
     tk = "",
     tg = "",
-    c = ((a) => Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1))(new Date(P(lo)));
+    c = P(lo);
+  if (wk) {
+    while (new Date(c).getUTCDay() !== 1) c += DAY;
+  } else {
+    const a0 = new Date(c);
+    c = Date.UTC(a0.getUTCFullYear(), a0.getUTCMonth() + 1, 1);
+  }
   while (c <= P(hi)) {
-    const x = X(F(c)),
+    const x = +X(F(c)),
       dd = new Date(c);
     tg += `<b class="mgl" style="left:${x}%"></b>`;
-    if (+x - lx >= 7 || !tk) {
-      lx = +x;
-      tk += `<span style="left:${x}%">${dd.toLocaleDateString("en-US", dd.getUTCMonth() === 0 ? { month: "short", year: "2-digit", timeZone: "UTC" } : { month: "short", timeZone: "UTC" })}</span>`;
+    if (x - lx >= 7 || !TKS.length) {
+      lx = x;
+      const lb = wk
+        ? dd.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+        : dd.toLocaleDateString(
+            "en-US",
+            dd.getUTCMonth() === 0
+              ? { month: "short", year: "2-digit", timeZone: "UTC" }
+              : { month: "short", timeZone: "UTC" },
+          );
+      TKS.push({ x, lb });
+      tk += `<span style="left:${x}%">${lb}</span>`;
     }
-    c = Date.UTC(dd.getUTCFullYear(), dd.getUTCMonth() + 1, 1);
+    c = wk ? c + 7 * DAY : Date.UTC(dd.getUTCFullYear(), dd.getUTCMonth() + 1, 1);
   }
   const tdl = `<b class="td2" style="left:${X(TD)}%"></b>`,
     h = new Date().getHours(),
@@ -341,8 +396,30 @@ function dash() {
       beh.length || od.length
         ? `${beh.length} project${beh.length === 1 ? "" : "s"} behind plan and ${od.length} overdue task${od.length === 1 ? "" : "s"} need attention.`
         : "All projects are on track. Nothing overdue.";
+  const noanim = S._dqr;
+  S._dqr = false;
+  const todayLbl = `<span class="tdp" style="left:${Math.min(96, Math.max(4, +X(TD)))}%">Today</span>`,
+    wt = ps.flatMap((p) => p.tasks),
+    W = wt.reduce((a, t) => a + (+t.days || 1), 0) || 1,
+    pctAt = (d, base) =>
+      (wt.reduce((a, t) => {
+        const st = base ? pS(t) : t.start,
+          dy = (base ? t.pDays || t.days : t.days) || 1;
+        return a + (+t.days || 1) * Math.min(1, Math.max(0, diff(st, d) / dy));
+      }, 0) /
+        W) *
+      100,
+    actNow = wt.reduce((a, t) => a + (+t.days || 1) * (+t.pct || 0), 0) / W,
+    NP = 60,
+    pts = (base) =>
+      Array.from({ length: NP + 1 }, (_, i) => {
+        const d = addD(lo, Math.round((R * i) / NP));
+        return `${(40 + (diff(lo, d) / R) * 940).toFixed(1)},${(200 - pctAt(d, base) * 2).toFixed(1)}`;
+      }).join(" "),
+    tx = 40 + (diff(lo, TD) / R) * 940,
+    cv = `<svg class="pc" viewBox="0 -18 1000 252" role="img" aria-label="Portfolio progress curve">${[0, 25, 50, 75, 100].map((v) => `<line x1="40" x2="980" y1="${200 - v * 2}" y2="${200 - v * 2}" stroke="var(--bd)" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="32" y="${203 - v * 2}" text-anchor="end" font-size="9" fill="var(--mu)">${v}%</text>`).join("")}${TKS.map((k) => `<text x="${(40 + k.x * 9.4).toFixed(1)}" y="216" text-anchor="middle" font-size="9" fill="var(--mu)">${k.lb}</text>`).join("")}<polyline points="${pts(true)}" fill="none" stroke="var(--mu)" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/><polyline points="${pts(false)}" fill="none" stroke="var(--ac)" stroke-width="2" vector-effect="non-scaling-stroke"/><line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="0" y2="200" stroke="#dc2626" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/><text x="${Math.min(960, Math.max(60, tx)).toFixed(1)}" y="-5" text-anchor="middle" font-size="9" fill="#dc2626">Today</text><circle cx="${tx.toFixed(1)}" cy="${(200 - actNow * 2).toFixed(1)}" r="4.5" fill="var(--tx)"/></svg>`;
   const hp = [...M].sort((a, b) => HO[a.h] - HO[b.h] || (a.e0 < b.e0 ? -1 : 1)).slice(0, 10);
-  return `<div class="dsh"><div class="db-h"><div><h2>Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}</h2><p>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} · ${hl}</p></div><div class="ba"><button class="btn" data-nav="summary">Summary Report</button><button class="btn p" id="newb2">+ New Project</button></div></div>
+  return `<div class="dsh${noanim ? " nf" : ""}"><div class="db-h"><div><h2>Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}</h2><p>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} · ${hl}</p></div><div class="ba"><button class="btn" data-nav="summary">Summary Report</button><button class="btn p" id="newb2">+ New Project</button></div></div>${dqBar(ps.length)}
  <div class="k6">${kx("fo", "#6366f1", act.length, "Active Projects", `${n} total · ${n - act.length} completed`)}${kx("tr", "#16a34a", avg + "%", "Portfolio Progress", `Plan ${avp}% · <span class="${dv < 0 ? "dw" : "up"}">${dv >= 0 ? "▲ +" : "▼ "}${dv} pts</span>`)}${kx("ck", "#3b82f6", all.length, "Open Tasks", `${tt - all.length} of ${tt} complete (${tt ? Math.round(((tt - all.length) / tt) * 100) : 0}%)`)}${kx("al", "#dc2626", od.length, "Overdue Tasks", od.length ? `across ${odp} project${odp > 1 ? "s" : ""}` : "All clear", od.length ? "od" : "")}${kx("sh", "#d97706", beh.length, "Behind Plan", `${wat.length} on watch · ${M.filter((m) => m.h === "On Track").length} on track`, beh.length ? "od" : "")}${kx("ca", "#8b5cf6", d14.length, "Due in 14 Days", up.length ? "Next: " + fd(end(up[0].t)) : "Nothing upcoming")}</div>
  <div class="g3"><div class="card"><div class="ch"><h3>Projects by Status</h3></div><div class="dnw">${donut(sc, n, "projects")}${lgl(sc)}</div></div><div class="card"><div class="ch"><h3>Schedule Health</h3></div><div class="dnw">${donut(hs, n, "projects")}${lgl(hs)}</div></div>
  <div class="card"><div class="ch"><h3>Team Workload</h3><span class="sub">Open Tasks</span></div>${wr.map(([k, o]) => `<div class="wr"><span title="${esc(k)}">${esc(k.length > 16 ? k.slice(0, 15) + "…" : k)}</span><div class="pb"><i style="width:${((o.n - o.od) / wm) * 100}%;background:var(--ac)"></i><i style="width:${(o.od / wm) * 100}%;background:#dc2626"></i></div><b>${o.n}${o.od ? ` <span class="od">·${o.od}</span>` : ""}</b></div>`).join("") || '<p class="sub">Nothing assigned yet.</p>'}<div class="lg" style="margin:8px 0 0"><span><i style="background:var(--ac)"></i>Open</span><span><i style="background:#dc2626"></i>Overdue</span></div></div></div>
@@ -365,7 +442,8 @@ function dash() {
      )
      .join("") || '<p class="sub">No upcoming deadlines.</p>'
  }</div></div>
- <div class="card"><div class="ch"><h3>Portfolio Timeline</h3><span class="lg" style="margin:0"><span><i style="background:#3b82f6"></i>On Track</span><span><i style="background:#d97706"></i>Watch</span><span><i style="background:#dc2626"></i>Behind</span><span><i style="background:#16a34a"></i>Complete</span><span><i class="g"></i>Baseline</span></span></div><div class="tmr tmh"><span></span><div class="trk">${tk}</div></div>${[
+ <div class="card"><div class="ch"><h3>Portfolio Progress Curve</h3><span class="sub">Cumulative % complete, weighted by task duration</span></div>${cv}<div class="lg" style="margin:6px 0 0"><span><i class="g"></i>Baseline Plan</span><span><i style="background:var(--ac)"></i>Current Schedule</span><span><i style="background:var(--tx)"></i>Actual Today (${Math.round(actNow)}%)</span></div></div>
+ <div class="card"><div class="ch"><h3>Portfolio Timeline</h3><span class="lg" style="margin:0"><span><i style="background:#3b82f6"></i>On Track</span><span><i style="background:#d97706"></i>Watch</span><span><i style="background:#dc2626"></i>Behind</span><span><i style="background:#16a34a"></i>Complete</span><span><i class="g"></i>Baseline</span></span></div><div class="tmr tmh"><div></div><div class="trk">${tk}${todayLbl}</div></div>${[
    ...M,
  ]
    .sort((a, b) => (a.s0 < b.s0 ? -1 : 1))
@@ -375,6 +453,22 @@ function dash() {
    })
    .join("")}</div></div>`;
 }
+/* Dashboard filter controls (re-render without replaying the entrance animation) */
+document.addEventListener("change", (e) => {
+  const k = e.target.dataset && e.target.dataset.dq;
+  if (!k) return;
+  S.dq = { ...(S.dq || {}), [k]: e.target.value };
+  S._dqr = true;
+  render();
+});
+document.addEventListener("click", (e) => {
+  if (e.target.closest && e.target.closest("[data-dqclear]")) {
+    S.dq = {};
+    S._dqr = true;
+    render();
+  }
+});
+
 /* ---------- 5.2 Projects list ---------- */
 
 const prow = () =>
