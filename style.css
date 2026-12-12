@@ -22,6 +22,7 @@
  *   17 · Team directory: online status
  *   18 · Dashboard: filters, progress curve, timeline fixes
  *   19 · Slim dashboard; filters, charts and timeline now live in the Summary Report
+ *   20 · Dashboard layout: soft rounded cards, pastel focus cards, rings, paired bars
  */
 
 /* ======================================================================
@@ -3640,5 +3641,296 @@ h5 {
 @media print {
   .dq {
     display: none !important;
+  }
+}
+
+/* ======================================================================
+   20 · Dashboard layout: soft rounded cards, pastel focus cards, rings, paired bars
+        (layout inspired by a reference design; colours stay on the original Taskflow theme)
+   ====================================================================== */
+.dsh .card {
+  border-radius: 22px;
+  padding: 22px 24px;
+}
+.dsh .ch h3 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+.dsh .ba {
+  align-items: center;
+  gap: 12px;
+}
+.dsh .btn {
+  border-radius: 99px;
+}
+.kpi {
+  gap: 16px;
+}
+.kx {
+  border-radius: 20px;
+  padding: 18px 20px;
+}
+.kx b {
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.5px;
+}
+.sa {
+  padding: 7px 16px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ac) 8%, var(--card));
+  color: var(--tx) !important;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+.sa:hover {
+  background: color-mix(in srgb, var(--ac) 15%, var(--card));
+}
+.gA {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.gA > .card {
+  margin-bottom: 0;
+}
+.tkg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.tk {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 220px;
+  padding: 16px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--t) 13%, var(--card));
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.tk:hover {
+  background: color-mix(in srgb, var(--t) 19%, var(--card));
+}
+.tk .chip {
+  align-self: flex-start;
+  padding: 3px 12px;
+  border-radius: 99px;
+  background: var(--card);
+  font-size: 12px;
+  font-weight: 500;
+}
+.tk h4 {
+  margin: 8px 0 0;
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.3px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.tk small {
+  color: var(--mu);
+  font-size: 12px;
+}
+.tkf {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tkf b {
+  font-size: 13px;
+  font-weight: 500;
+}
+.tkp {
+  flex: 1;
+  height: 4px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--t) 22%, transparent);
+  overflow: hidden;
+}
+.tkp i {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--t);
+}
+.rgw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.rgl {
+  display: grid;
+  gap: 16px;
+}
+.rl span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--mu);
+}
+.rl i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.rl b {
+  display: block;
+  margin-top: 2px;
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+  color: var(--tx);
+}
+.rg {
+  width: min(190px, 100%);
+  height: auto;
+  flex: none;
+}
+.pl {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--bd);
+  cursor: pointer;
+}
+.pl:last-child {
+  border-bottom: 0;
+}
+.pl > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.pl b {
+  display: block;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl small {
+  display: block;
+  color: var(--mu);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl .pr {
+  text-align: right;
+  flex: none;
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+.pl .pr b {
+  font-size: 15px;
+}
+.bars {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 10px;
+  height: 200px;
+  margin-top: 6px;
+}
+.bg2 {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.bg2::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 22px;
+  border-radius: 14px;
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--mu) 18%, transparent) 5px 6px
+  );
+}
+.bp {
+  position: relative;
+  width: 18px;
+  min-height: 6px;
+  height: calc((100% - 22px) * var(--h) / 100);
+  margin-bottom: 22px;
+  border-radius: 99px;
+  background: var(--ac);
+  box-shadow: 0 0 0 3px var(--card);
+}
+.bp.pln {
+  background: color-mix(in srgb, var(--mu) 40%, var(--card));
+}
+.bnm {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--mu);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes growy {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes rgin {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.9);
+  }
+}
+.dsh .bp {
+  transform-origin: bottom;
+  animation: growy 0.9s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.dsh .tkp i {
+  transform-origin: left;
+  animation: grow 0.9s 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.dsh .rg {
+  animation: rgin 1s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (max-width: 1100px) {
+  .gA {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 700px) {
+  .tkg {
+    grid-template-columns: 1fr;
+  }
+  .tk {
+    min-height: 0;
   }
 }
