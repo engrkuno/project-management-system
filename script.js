@@ -276,8 +276,8 @@ const when = (e) => {
 function dash() {
   if (!S.projects.length)
     return `<div class="card hero"><h3>Welcome to Taskflow</h3><p class="sub">You have no projects yet. Create one to track phases, tasks and progress on a Gantt chart.</p><button class="btn p" id="newb2">+ Create Your First Project</button></div>`;
-  /* The dashboard answers four questions at a glance: how are we doing, which projects need
-     attention, what is overdue, and what is due next. Everything else lives in the Summary Report. */
+  /* Layout: header → KPIs → [Today's Focus | Task Progress] → [Project Health | Progress Tracker | Upcoming Deadlines].
+     Detailed tables and charts live in the Summary Report. */
   const ps = S.projects,
     M = ps.map(met),
     n = ps.length,
@@ -298,22 +298,62 @@ function dash() {
       beh.length || od.length
         ? `${beh.length} project${beh.length === 1 ? "" : "s"} behind plan and ${od.length} overdue task${od.length === 1 ? "" : "s"} need attention.`
         : "All projects are on track. Nothing overdue.",
-    hp = [...M].sort((a, b) => HO[a.h] - HO[b.h] || (a.e0 < b.e0 ? -1 : 1)).slice(0, 6);
-  return `<div class="dsh"><div class="db-h"><div><h2>Good ${hr < 12 ? "morning" : hr < 18 ? "afternoon" : "evening"}</h2><p>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} · ${hl}</p></div><div class="ba"><button class="btn" data-nav="summary">Summary Report</button><button class="btn p" id="newb2">+ New Project</button></div></div>
+    hs = [...M].sort((a, b) => HO[a.h] - HO[b.h] || (a.e0 < b.e0 ? -1 : 1));
+  /* team avatars (people with open tasks) */
+  const who = [...new Set(all.map((x) => x.t.asg).filter(Boolean))],
+    stack = `<div class="avs">${who
+      .slice(0, 4)
+      .map((w) => av(w))
+      .join("")}${who.length > 4 ? `<span class="more">+${who.length - 4}</span>` : ""}</div>`;
+  /* Today's Focus: the three most urgent open tasks (overdue first) as pastel cards */
+  const tints = ["#0b8bff", "#8b5cf6", "#d97706"],
+    focus = [...od, ...up].slice(0, 3),
+    cards = focus.length
+      ? focus
+          .map(
+            (x, i) =>
+              `<div class="tk" data-o="${x.p.id}" style="--t:${tints[i]}"><span class="chip">${esc(x.p.pri || "Normal")} Priority</span><h4>${esc(x.t.name)}</h4><small>${esc(x.p.name)} · ${end(x.t) < TD ? `<span class="od">${when(end(x.t))}</span>` : "Due " + fd(end(x.t))}</small><div class="tkf">${av(x.t.asg)}<div class="tkp"><i style="width:${+x.t.pct || 0}%"></i></div><b>${+x.t.pct || 0}%</b></div></div>`,
+          )
+          .join("")
+      : '<p class="sub">No open tasks. 🎉</p>';
+  /* Task Progress: three rings (done / in progress / backlog), share of all tasks */
+  const tasks = ps.flatMap((p) => p.tasks),
+    tt = tasks.length,
+    pc = (k) => (tt ? Math.round((k / tt) * 100) : 0),
+    done = pc(tasks.filter((t) => t.pct >= 100).length),
+    prog = pc(tasks.filter((t) => t.pct > 0 && t.pct < 100).length),
+    back = tt ? Math.max(0, 100 - done - prog) : 0,
+    ring = (r, v, col) => {
+      const C = 2 * Math.PI * r,
+        l = (C * v) / 100;
+      return `<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--bd)" stroke-width="14"/>${v ? `<circle cx="100" cy="100" r="${r}" fill="none" stroke="${col}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${l.toFixed(1)} ${(C - l).toFixed(1)}" transform="rotate(-90 100 100)"/>` : ""}`;
+    },
+    legend = [
+      ["Done", done, HC.Complete],
+      ["In Progress", prog, "var(--ac)"],
+      ["Backlog", back, "var(--mu)"],
+    ];
+  return `<div class="dsh"><div class="db-h"><div><h2>Good ${hr < 12 ? "morning" : hr < 18 ? "afternoon" : "evening"}</h2><p>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} · ${hl}</p></div><div class="ba">${who.length ? stack : ""}<button class="btn" data-nav="summary">Summary Report</button><button class="btn p" id="newb2">+ New Project</button></div></div>
  <div class="kpi">${kx("fo", "#6366f1", act.length, "Active Projects", `${n} total · ${n - act.length} completed`)}${kx("tr", "#16a34a", avg + "%", "Portfolio Progress", `Plan ${avp}% · <span class="${dv < 0 ? "dw" : "up"}">${dv >= 0 ? "▲ +" : "▼ "}${dv} pts</span>`)}${kx("al", "#dc2626", od.length, "Overdue Tasks", od.length ? `across ${odp} project${odp > 1 ? "s" : ""}` : "All clear", od.length ? "od" : "")}${kx("sh", "#d97706", beh.length, "Behind Plan", `${wat.length} on watch`, beh.length ? "od" : "")}${kx("ca", "#8b5cf6", d14.length, "Due in 14 Days", up.length ? "Next: " + fd(end(up[0].t)) : "Nothing upcoming")}</div>
- <div class="card"><div class="ch"><h3>Project Health</h3><a data-nav="proj">View All Projects →</a></div><div class="tw"><table class="dt rt"><thead><tr><th>Project</th><th>Progress (Actual vs Plan)</th><th>Due</th><th class="n">Overdue</th><th>Health</th></tr></thead><tbody>${hp.map((m) => `<tr data-o="${m.p.id}"><td><b>${esc(m.p.name)}</b><div class="sub">${esc(m.p.client || m.p.code)}</div></td><td><div class="pb mk"><i style="width:${m.act}%;background:${HC[m.h]}"></i><u style="left:${m.pl}%" title="Planned ${m.pl}%"></u></div><span class="sub">${m.act}% / ${m.pl}% planned</span></td><td>${fd(m.e0)}${m.vf > 0 ? `<div class="od sub">+${m.vf}d vs baseline</div>` : ""}</td><td class="n ${m.od.length ? "od" : ""}">${m.od.length}</td><td><span class="fl" data-f="${m.h}">${m.h}</span></td></tr>`).join("")}</tbody></table></div></div>
- <div class="g2"><div class="card"><div class="ch"><h3>Needs Attention · Overdue</h3><span class="sub">${od.length} total</span></div>${
-   od
-     .slice(0, 5)
-     .map(
-       (x) =>
-         `<div class="li" data-o="${x.p.id}" style="cursor:pointer">${av(x.t.asg)}<div><b>${esc(x.t.name)}</b><br><small>${esc(x.p.name)} · ${esc(phName(x.p, x.t.ph))}</small></div><span class="fl" data-f="Overdue">${when(end(x.t))}</span></div>`,
-     )
-     .join("") || '<p class="sub">No overdue tasks. 🎉</p>'
- }</div>
- <div class="card"><div class="ch"><h3>Upcoming Deadlines</h3><span class="sub">${d14.length} in 14 days</span></div>${
+ <div class="gA"><div class="card"><div class="ch"><h3>Today's Focus</h3><a class="sa" data-nav="summary">See All</a></div><div class="tkg">${cards}</div></div>
+ <div class="card"><div class="ch"><h3>Task Progress</h3><span class="sub">Total tasks ${tt}</span></div><div class="rgw"><div class="rgl">${legend.map(([l, v, c]) => `<div class="rl"><span><i style="background:${c}"></i>${l}</span><b>${v}%</b></div>`).join("")}</div><svg class="rg" viewBox="0 0 200 200" role="img" aria-label="Task progress">${ring(86, done, legend[0][2])}${ring(64, prog, legend[1][2])}${ring(42, back, legend[2][2])}</svg></div></div></div>
+ <div class="g3"><div class="card"><div class="ch"><h3>Project Health</h3><a class="sa" data-nav="proj">See All</a></div>${hs
+   .slice(0, 4)
+   .map(
+     (m) =>
+       `<div class="pl" data-o="${m.p.id}">${av(m.p.name)}<div><b>${esc(m.p.name)}</b><small>${esc(m.p.client || m.p.code)}</small></div><div class="pr"><b>${m.act}%</b><span class="fl" data-f="${m.h}">${m.h}</span></div></div>`,
+   )
+   .join("")}</div>
+ <div class="card"><div class="ch"><h3>Progress Tracker</h3><span class="lg" style="margin:0"><span><i style="background:var(--ac)"></i>Actual</span><span><i class="g"></i>Planned</span></span></div><div class="bars">${hs
+   .slice(0, 6)
+   .map(
+     (m) =>
+       `<div class="bg2" data-o="${m.p.id}" title="${esc(m.p.name)}: actual ${m.act}% · planned ${m.pl}%"><i class="bp pln" style="--h:${m.pl}"></i><i class="bp" style="--h:${m.act}"></i><span class="bnm">${esc(m.p.name)}</span></div>`,
+   )
+   .join("")}</div></div>
+ <div class="card"><div class="ch"><h3>Upcoming Deadlines</h3><a class="sa" data-nav="summary">See All</a></div>${
    up
-     .slice(0, 5)
+     .slice(0, 4)
      .map(
        (x) =>
          `<div class="li" data-o="${x.p.id}" style="cursor:pointer"><div class="dm" style="flex:none"><span>${new Date(P(end(x.t))).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}<b>${new Date(P(end(x.t))).getUTCDate()}</b></span></div><div><b>${esc(x.t.name)}</b><br><small>${esc(x.p.name)} · ${esc(x.t.asg || "Unassigned")}</small></div><span class="sub">${when(end(x.t))}</span></div>`,
