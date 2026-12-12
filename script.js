@@ -7,7 +7,8 @@
  *   4. Project logic             progress, status, schedule maths, project factory
  *   5. Views                     5.1 Dashboard      5.2 Projects list   5.3 Overview tab
  *                                5.4 Board tab      5.5 Gantt & Tasks   5.6 Schedule metrics
- *                                5.7 Summary report 5.8 Report tab      5.9 Project page + Gantt toolbar
+ *                                5.7 Summary report (details, filters, charts) 5.8 Report tab
+ *                                5.9 Project page + Gantt toolbar
  *   6. Rendering                 render(), sidebar, keeping scroll/focus on edits
  *   7. Events                    clicks, typing, changes, board drag-and-drop, theme
  *   8. Gantt Settings popover
@@ -272,47 +273,13 @@ const when = (e) => {
   const d = diff(TD, e);
   return d < 0 ? `${-d}d late` : d === 0 ? "Today" : d === 1 ? "Tomorrow" : "in " + d + "d";
 };
-/* Dashboard filters: S.dq = { st, own, ct } */
-function dqFilter(list) {
-  const f = S.dq || {},
-    st = f.st || "all";
-  return list.filter((p) => {
-    const m = met(p);
-    return (
-      (st === "all" ||
-        (st === "active" && m.act < 100) ||
-        (st === "complete" && m.act >= 100) ||
-        (st === "behind" && m.h === "Behind") ||
-        (st === "watch" && m.h === "Watch")) &&
-      (!f.own || p.owner === f.own) &&
-      (!f.ct || p.ctype === f.ct)
-    );
-  });
-}
-function dqBar(n) {
-  const f = S.dq || {},
-    owners = [...new Set(S.projects.map((p) => p.owner).filter(Boolean))].sort(),
-    on = (f.st && f.st !== "all") || f.own || f.ct,
-    opt = (v, l, cur) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(l)}</option>`;
-  return `<div class="dq"><label>Status<select data-dq="st">${[
-    ["all", "All Projects"],
-    ["active", "Active"],
-    ["complete", "Completed"],
-    ["behind", "Behind Plan"],
-    ["watch", "On Watch"],
-  ]
-    .map(([v, l]) => opt(v, l, f.st || "all"))
-    .join(
-      "",
-    )}</select></label><label>Owner<select data-dq="own">${opt("", "All Owners", f.own || "")}${owners.map((o) => opt(o, o, f.own || "")).join("")}</select></label><label>Client Type<select data-dq="ct">${opt("", "All Types", f.ct || "")}${CT.map((c) => opt(c, c, f.ct || "")).join("")}</select></label>${on ? '<button class="btn" data-dqclear>Clear Filters</button>' : ""}<span class="sub">Showing ${n} of ${S.projects.length} projects</span></div>`;
-}
 function dash() {
   if (!S.projects.length)
     return `<div class="card hero"><h3>Welcome to Taskflow</h3><p class="sub">You have no projects yet. Create one to track phases, tasks and progress on a Gantt chart.</p><button class="btn p" id="newb2">+ Create Your First Project</button></div>`;
-  const ps = dqFilter(S.projects);
-  if (!ps.length)
-    return `<div class="dsh nf">${dqBar(0)}<div class="card hero"><h3>No Matching Projects</h3><p class="sub">No projects match these filters.</p><button class="btn" data-dqclear>Clear Filters</button></div></div>`;
-  const M = ps.map(met),
+  /* The dashboard answers four questions at a glance: how are we doing, which projects need
+     attention, what is overdue, and what is due next. Everything else lives in the Summary Report. */
+  const ps = S.projects,
+    M = ps.map(met),
     n = ps.length,
     all = M.flatMap((m) => m.open.map((t) => ({ t, p: m.p }))),
     srt = (a, b) => (end(a.t) < end(b.t) ? -1 : 1),
@@ -323,110 +290,21 @@ function dash() {
     avg = Math.round(M.reduce((a, m) => a + m.act, 0) / n),
     avp = Math.round(M.reduce((a, m) => a + m.pl, 0) / n),
     dv = avg - avp,
-    tt = ps.reduce((a, p) => a + p.tasks.length, 0),
     up = all.filter((x) => end(x.t) >= TD).sort(srt),
     d14 = up.filter((x) => end(x.t) <= addD(TD, 14)),
     odp = new Set(od.map((x) => x.p.id)).size,
-    sc = STATUS.map((s) => [s, ps.filter((p) => stOf(p) === s).length, SC[s]]),
-    hs = ["Behind", "Watch", "On Track", "Complete"].map((h) => [
-      h,
-      M.filter((m) => m.h === h).length,
-      HC[h],
-    ]);
-  const wl = {};
-  all.forEach(({ t }) => {
-    const k = t.asg || "Unassigned",
-      o = wl[k] || (wl[k] = { n: 0, od: 0 });
-    o.n++;
-    if (end(t) < TD) o.od++;
-  });
-  const wr = Object.entries(wl)
-      .sort((a, b) => b[1].n - a[1].n)
-      .slice(0, 8),
-    wm = Math.max(1, ...wr.map((x) => x[1].n));
-  const bs = (m) =>
-      m.p.tasks.length ? m.p.tasks.reduce((a, t) => (pS(t) < a ? pS(t) : a), pS(m.p.tasks[0])) : m.s0,
-    ds = M.flatMap((m) => [m.s0, bs(m), m.e0, m.pf]).concat(TD),
-    lo = addD(
-      ds.reduce((a, b) => (a < b ? a : b)),
-      -2,
-    ),
-    hi = addD(
-      ds.reduce((a, b) => (a > b ? a : b)),
-      2,
-    ),
-    R = Math.max(1, diff(lo, hi)),
-    X = (d) => ((diff(lo, d) / R) * 100).toFixed(2);
-  // Axis ticks: weekly for short ranges, monthly otherwise. Labels closer than 7% are skipped.
-  const wk = R <= 150,
-    DAY = 864e5,
-    TKS = [];
-  let lx = -99,
-    tk = "",
-    tg = "",
-    c = P(lo);
-  if (wk) {
-    while (new Date(c).getUTCDay() !== 1) c += DAY;
-  } else {
-    const a0 = new Date(c);
-    c = Date.UTC(a0.getUTCFullYear(), a0.getUTCMonth() + 1, 1);
-  }
-  while (c <= P(hi)) {
-    const x = +X(F(c)),
-      dd = new Date(c);
-    tg += `<b class="mgl" style="left:${x}%"></b>`;
-    if (x - lx >= 7 || !TKS.length) {
-      lx = x;
-      const lb = wk
-        ? dd.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
-        : dd.toLocaleDateString(
-            "en-US",
-            dd.getUTCMonth() === 0
-              ? { month: "short", year: "2-digit", timeZone: "UTC" }
-              : { month: "short", timeZone: "UTC" },
-          );
-      TKS.push({ x, lb });
-      tk += `<span style="left:${x}%">${lb}</span>`;
-    }
-    c = wk ? c + 7 * DAY : Date.UTC(dd.getUTCFullYear(), dd.getUTCMonth() + 1, 1);
-  }
-  const tdl = `<b class="td2" style="left:${X(TD)}%"></b>`,
-    h = new Date().getHours(),
+    hr = new Date().getHours(),
     hl =
       beh.length || od.length
         ? `${beh.length} project${beh.length === 1 ? "" : "s"} behind plan and ${od.length} overdue task${od.length === 1 ? "" : "s"} need attention.`
-        : "All projects are on track. Nothing overdue.";
-  const noanim = S._dqr;
-  S._dqr = false;
-  const todayLbl = `<span class="tdp" style="left:${Math.min(96, Math.max(4, +X(TD)))}%">Today</span>`,
-    wt = ps.flatMap((p) => p.tasks),
-    W = wt.reduce((a, t) => a + (+t.days || 1), 0) || 1,
-    pctAt = (d, base) =>
-      (wt.reduce((a, t) => {
-        const st = base ? pS(t) : t.start,
-          dy = (base ? t.pDays || t.days : t.days) || 1;
-        return a + (+t.days || 1) * Math.min(1, Math.max(0, diff(st, d) / dy));
-      }, 0) /
-        W) *
-      100,
-    actNow = wt.reduce((a, t) => a + (+t.days || 1) * (+t.pct || 0), 0) / W,
-    NP = 60,
-    pts = (base) =>
-      Array.from({ length: NP + 1 }, (_, i) => {
-        const d = addD(lo, Math.round((R * i) / NP));
-        return `${(40 + (diff(lo, d) / R) * 940).toFixed(1)},${(200 - pctAt(d, base) * 2).toFixed(1)}`;
-      }).join(" "),
-    tx = 40 + (diff(lo, TD) / R) * 940,
-    cv = `<svg class="pc" viewBox="0 -18 1000 252" role="img" aria-label="Portfolio progress curve">${[0, 25, 50, 75, 100].map((v) => `<line x1="40" x2="980" y1="${200 - v * 2}" y2="${200 - v * 2}" stroke="var(--bd)" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="32" y="${203 - v * 2}" text-anchor="end" font-size="9" fill="var(--mu)">${v}%</text>`).join("")}${TKS.map((k) => `<text x="${(40 + k.x * 9.4).toFixed(1)}" y="216" text-anchor="middle" font-size="9" fill="var(--mu)">${k.lb}</text>`).join("")}<polyline points="${pts(true)}" fill="none" stroke="var(--mu)" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/><polyline points="${pts(false)}" fill="none" stroke="var(--ac)" stroke-width="2" vector-effect="non-scaling-stroke"/><line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="0" y2="200" stroke="#dc2626" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/><text x="${Math.min(960, Math.max(60, tx)).toFixed(1)}" y="-5" text-anchor="middle" font-size="9" fill="#dc2626">Today</text><circle cx="${tx.toFixed(1)}" cy="${(200 - actNow * 2).toFixed(1)}" r="4.5" fill="var(--tx)"/></svg>`;
-  const hp = [...M].sort((a, b) => HO[a.h] - HO[b.h] || (a.e0 < b.e0 ? -1 : 1)).slice(0, 10);
-  return `<div class="dsh${noanim ? " nf" : ""}"><div class="db-h"><div><h2>Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}</h2><p>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} · ${hl}</p></div><div class="ba"><button class="btn" data-nav="summary">Summary Report</button><button class="btn p" id="newb2">+ New Project</button></div></div>${dqBar(ps.length)}
- <div class="k6">${kx("fo", "#6366f1", act.length, "Active Projects", `${n} total · ${n - act.length} completed`)}${kx("tr", "#16a34a", avg + "%", "Portfolio Progress", `Plan ${avp}% · <span class="${dv < 0 ? "dw" : "up"}">${dv >= 0 ? "▲ +" : "▼ "}${dv} pts</span>`)}${kx("ck", "#3b82f6", all.length, "Open Tasks", `${tt - all.length} of ${tt} complete (${tt ? Math.round(((tt - all.length) / tt) * 100) : 0}%)`)}${kx("al", "#dc2626", od.length, "Overdue Tasks", od.length ? `across ${odp} project${odp > 1 ? "s" : ""}` : "All clear", od.length ? "od" : "")}${kx("sh", "#d97706", beh.length, "Behind Plan", `${wat.length} on watch · ${M.filter((m) => m.h === "On Track").length} on track`, beh.length ? "od" : "")}${kx("ca", "#8b5cf6", d14.length, "Due in 14 Days", up.length ? "Next: " + fd(end(up[0].t)) : "Nothing upcoming")}</div>
- <div class="g3"><div class="card"><div class="ch"><h3>Projects by Status</h3></div><div class="dnw">${donut(sc, n, "projects")}${lgl(sc)}</div></div><div class="card"><div class="ch"><h3>Schedule Health</h3></div><div class="dnw">${donut(hs, n, "projects")}${lgl(hs)}</div></div>
- <div class="card"><div class="ch"><h3>Team Workload</h3><span class="sub">Open Tasks</span></div>${wr.map(([k, o]) => `<div class="wr"><span title="${esc(k)}">${esc(k.length > 16 ? k.slice(0, 15) + "…" : k)}</span><div class="pb"><i style="width:${((o.n - o.od) / wm) * 100}%;background:var(--ac)"></i><i style="width:${(o.od / wm) * 100}%;background:#dc2626"></i></div><b>${o.n}${o.od ? ` <span class="od">·${o.od}</span>` : ""}</b></div>`).join("") || '<p class="sub">Nothing assigned yet.</p>'}<div class="lg" style="margin:8px 0 0"><span><i style="background:var(--ac)"></i>Open</span><span><i style="background:#dc2626"></i>Overdue</span></div></div></div>
- <div class="card"><div class="ch"><h3>Project Health</h3><a data-nav="proj">View All Projects →</a></div><div class="tw"><table class="dt rt"><thead><tr><th>Project</th><th>Owner</th><th>Current Phase</th><th>Progress (Actual vs Plan)</th><th class="n">SPI</th><th>Due</th><th class="n">Overdue</th><th>Health</th></tr></thead><tbody>${hp.map((m) => `<tr data-o="${m.p.id}"><td><b>${esc(m.p.name)}</b><div class="sub">${esc(m.p.client || m.p.code)}</div></td><td>${av(m.p.owner)} ${esc(m.p.owner || "—")}</td><td>${esc(curPhase(m.p))}</td><td><div class="pb mk"><i style="width:${m.act}%;background:${HC[m.h]}"></i><u style="left:${m.pl}%" title="Planned ${m.pl}%"></u></div><span class="sub">${m.act}% / ${m.pl}% planned</span></td><td class="n ${m.spi != null && m.spi < 0.9 ? "od" : ""}">${m.spi == null ? "–" : m.spi.toFixed(2)}</td><td>${fd(m.e0)}${m.vf > 0 ? `<div class="od sub">+${m.vf}d vs baseline</div>` : ""}</td><td class="n ${m.od.length ? "od" : ""}">${m.od.length}</td><td><span class="fl" data-f="${m.h}">${m.h}</span></td></tr>`).join("")}</tbody></table></div></div>
+        : "All projects are on track. Nothing overdue.",
+    hp = [...M].sort((a, b) => HO[a.h] - HO[b.h] || (a.e0 < b.e0 ? -1 : 1)).slice(0, 6);
+  return `<div class="dsh"><div class="db-h"><div><h2>Good ${hr < 12 ? "morning" : hr < 18 ? "afternoon" : "evening"}</h2><p>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} · ${hl}</p></div><div class="ba"><button class="btn" data-nav="summary">Summary Report</button><button class="btn p" id="newb2">+ New Project</button></div></div>
+ <div class="kpi">${kx("fo", "#6366f1", act.length, "Active Projects", `${n} total · ${n - act.length} completed`)}${kx("tr", "#16a34a", avg + "%", "Portfolio Progress", `Plan ${avp}% · <span class="${dv < 0 ? "dw" : "up"}">${dv >= 0 ? "▲ +" : "▼ "}${dv} pts</span>`)}${kx("al", "#dc2626", od.length, "Overdue Tasks", od.length ? `across ${odp} project${odp > 1 ? "s" : ""}` : "All clear", od.length ? "od" : "")}${kx("sh", "#d97706", beh.length, "Behind Plan", `${wat.length} on watch`, beh.length ? "od" : "")}${kx("ca", "#8b5cf6", d14.length, "Due in 14 Days", up.length ? "Next: " + fd(end(up[0].t)) : "Nothing upcoming")}</div>
+ <div class="card"><div class="ch"><h3>Project Health</h3><a data-nav="proj">View All Projects →</a></div><div class="tw"><table class="dt rt"><thead><tr><th>Project</th><th>Progress (Actual vs Plan)</th><th>Due</th><th class="n">Overdue</th><th>Health</th></tr></thead><tbody>${hp.map((m) => `<tr data-o="${m.p.id}"><td><b>${esc(m.p.name)}</b><div class="sub">${esc(m.p.client || m.p.code)}</div></td><td><div class="pb mk"><i style="width:${m.act}%;background:${HC[m.h]}"></i><u style="left:${m.pl}%" title="Planned ${m.pl}%"></u></div><span class="sub">${m.act}% / ${m.pl}% planned</span></td><td>${fd(m.e0)}${m.vf > 0 ? `<div class="od sub">+${m.vf}d vs baseline</div>` : ""}</td><td class="n ${m.od.length ? "od" : ""}">${m.od.length}</td><td><span class="fl" data-f="${m.h}">${m.h}</span></td></tr>`).join("")}</tbody></table></div></div>
  <div class="g2"><div class="card"><div class="ch"><h3>Needs Attention · Overdue</h3><span class="sub">${od.length} total</span></div>${
    od
-     .slice(0, 6)
+     .slice(0, 5)
      .map(
        (x) =>
          `<div class="li" data-o="${x.p.id}" style="cursor:pointer">${av(x.t.asg)}<div><b>${esc(x.t.name)}</b><br><small>${esc(x.p.name)} · ${esc(phName(x.p, x.t.ph))}</small></div><span class="fl" data-f="Overdue">${when(end(x.t))}</span></div>`,
@@ -435,39 +313,14 @@ function dash() {
  }</div>
  <div class="card"><div class="ch"><h3>Upcoming Deadlines</h3><span class="sub">${d14.length} in 14 days</span></div>${
    up
-     .slice(0, 6)
+     .slice(0, 5)
      .map(
        (x) =>
          `<div class="li" data-o="${x.p.id}" style="cursor:pointer"><div class="dm" style="flex:none"><span>${new Date(P(end(x.t))).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}<b>${new Date(P(end(x.t))).getUTCDate()}</b></span></div><div><b>${esc(x.t.name)}</b><br><small>${esc(x.p.name)} · ${esc(x.t.asg || "Unassigned")}</small></div><span class="sub">${when(end(x.t))}</span></div>`,
      )
      .join("") || '<p class="sub">No upcoming deadlines.</p>'
- }</div></div>
- <div class="card"><div class="ch"><h3>Portfolio Progress Curve</h3><span class="sub">Cumulative % complete, weighted by task duration</span></div>${cv}<div class="lg" style="margin:6px 0 0"><span><i class="g"></i>Baseline Plan</span><span><i style="background:var(--ac)"></i>Current Schedule</span><span><i style="background:var(--tx)"></i>Actual Today (${Math.round(actNow)}%)</span></div></div>
- <div class="card"><div class="ch"><h3>Portfolio Timeline</h3><span class="lg" style="margin:0"><span><i style="background:#3b82f6"></i>On Track</span><span><i style="background:#d97706"></i>Watch</span><span><i style="background:#dc2626"></i>Behind</span><span><i style="background:#16a34a"></i>Complete</span><span><i class="g"></i>Baseline</span></span></div><div class="tmr tmh"><div></div><div class="trk">${tk}${todayLbl}</div></div>${[
-   ...M,
- ]
-   .sort((a, b) => (a.s0 < b.s0 ? -1 : 1))
-   .map((m) => {
-     const b = bs(m);
-     return `<div class="tmr" data-o="${m.p.id}"><div class="tn2" title="${esc(m.p.name)}">${esc(m.p.name)}</div><div class="trk">${tg}${tdl}<div class="bl" style="left:${X(b)}%;width:${Math.max(1, X(m.pf) - X(b))}%"></div><div class="ab" style="left:${X(m.s0)}%;width:${Math.max(1.2, X(m.e0) - X(m.s0))}%;color:${HC[m.h]}" title="${esc(m.p.name)} · ${m.act}%"><i style="width:${m.act}%"></i></div></div></div>`;
-   })
-   .join("")}</div></div>`;
+ }</div></div></div>`;
 }
-/* Dashboard filter controls (re-render without replaying the entrance animation) */
-document.addEventListener("change", (e) => {
-  const k = e.target.dataset && e.target.dataset.dq;
-  if (!k) return;
-  S.dq = { ...(S.dq || {}), [k]: e.target.value };
-  S._dqr = true;
-  render();
-});
-document.addEventListener("click", (e) => {
-  if (e.target.closest && e.target.closest("[data-dqclear]")) {
-    S.dq = {};
-    S._dqr = true;
-    render();
-  }
-});
 
 /* ---------- 5.2 Projects list ---------- */
 
@@ -634,12 +487,150 @@ function met(p) {
             : "On Track",
   };
 }
-/* ---------- 5.7 Summary report ---------- */
+/* ---------- 5.7 Summary report: details, filters, health, progress curve, timeline ---------- */
+
+/* Summary-report filters: S.dq = { st, own, ct } */
+function dqFilter(list) {
+  const f = S.dq || {},
+    st = f.st || "all";
+  return list.filter((p) => {
+    const m = met(p);
+    return (
+      (st === "all" ||
+        (st === "active" && m.act < 100) ||
+        (st === "complete" && m.act >= 100) ||
+        (st === "behind" && m.h === "Behind") ||
+        (st === "watch" && m.h === "Watch")) &&
+      (!f.own || p.owner === f.own) &&
+      (!f.ct || p.ctype === f.ct)
+    );
+  });
+}
+function dqBar(n) {
+  const f = S.dq || {},
+    owners = [...new Set(S.projects.map((p) => p.owner).filter(Boolean))].sort(),
+    on = (f.st && f.st !== "all") || f.own || f.ct,
+    opt = (v, l, cur) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(l)}</option>`;
+  return `<div class="dq"><label>Status<select data-dq="st">${[
+    ["all", "All Projects"],
+    ["active", "Active"],
+    ["complete", "Completed"],
+    ["behind", "Behind Plan"],
+    ["watch", "On Watch"],
+  ]
+    .map(([v, l]) => opt(v, l, f.st || "all"))
+    .join(
+      "",
+    )}</select></label><label>Owner<select data-dq="own">${opt("", "All Owners", f.own || "")}${owners.map((o) => opt(o, o, f.own || "")).join("")}</select></label><label>Client Type<select data-dq="ct">${opt("", "All Types", f.ct || "")}${CT.map((c) => opt(c, c, f.ct || "")).join("")}</select></label>${on ? '<button class="btn" data-dqclear>Clear Filters</button>' : ""}<span class="sub">Showing ${n} of ${S.projects.length} projects</span></div>`;
+}
+document.addEventListener("change", (e) => {
+  const k = e.target.dataset && e.target.dataset.dq;
+  if (!k) return;
+  S.dq = { ...(S.dq || {}), [k]: e.target.value };
+  render();
+});
+document.addEventListener("click", (e) => {
+  if (e.target.closest && e.target.closest("[data-dqclear]")) {
+    S.dq = {};
+    render();
+  }
+});
+
+/* Portfolio visuals for the summary report: schedule health, progress curve and timeline.
+   Axis ticks are weekly for short ranges, monthly otherwise; labels closer than 7% are skipped. */
+function pfVisuals(ps, M) {
+  const bs = (m) =>
+      m.p.tasks.length ? m.p.tasks.reduce((a, t) => (pS(t) < a ? pS(t) : a), pS(m.p.tasks[0])) : m.s0,
+    ds = M.flatMap((m) => [m.s0, bs(m), m.e0, m.pf]).concat(TD),
+    lo = addD(
+      ds.reduce((a, b) => (a < b ? a : b)),
+      -2,
+    ),
+    hi = addD(
+      ds.reduce((a, b) => (a > b ? a : b)),
+      2,
+    ),
+    R = Math.max(1, diff(lo, hi)),
+    X = (d) => ((diff(lo, d) / R) * 100).toFixed(2),
+    wk = R <= 150,
+    DAY = 864e5,
+    TKS = [];
+  let lx = -99,
+    tk = "",
+    tg = "",
+    c = P(lo);
+  if (wk) {
+    while (new Date(c).getUTCDay() !== 1) c += DAY;
+  } else {
+    const a0 = new Date(c);
+    c = Date.UTC(a0.getUTCFullYear(), a0.getUTCMonth() + 1, 1);
+  }
+  while (c <= P(hi)) {
+    const x = +X(F(c)),
+      dd = new Date(c);
+    tg += `<b class="mgl" style="left:${x}%"></b>`;
+    if (x - lx >= 7 || !TKS.length) {
+      lx = x;
+      const lb = wk
+        ? dd.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+        : dd.toLocaleDateString(
+            "en-US",
+            dd.getUTCMonth() === 0
+              ? { month: "short", year: "2-digit", timeZone: "UTC" }
+              : { month: "short", timeZone: "UTC" },
+          );
+      TKS.push({ x, lb });
+      tk += `<span style="left:${x}%">${lb}</span>`;
+    }
+    c = wk ? c + 7 * DAY : Date.UTC(dd.getUTCFullYear(), dd.getUTCMonth() + 1, 1);
+  }
+  const tdl = `<b class="td2" style="left:${X(TD)}%"></b>`,
+    todayLbl = `<span class="tdp" style="left:${Math.min(96, Math.max(4, +X(TD)))}%">Today</span>`,
+    timeline = `<div class="tmr tmh"><div></div><div class="trk">${tk}${todayLbl}</div></div>${[...M]
+      .sort((a, b) => (a.s0 < b.s0 ? -1 : 1))
+      .map((m) => {
+        const b = bs(m);
+        return `<div class="tmr" data-o="${m.p.id}"><div class="tn2" title="${esc(m.p.name)}">${esc(m.p.name)}</div><div class="trk">${tg}${tdl}<div class="bl" style="left:${X(b)}%;width:${Math.max(1, X(m.pf) - X(b))}%"></div><div class="ab" style="left:${X(m.s0)}%;width:${Math.max(1.2, X(m.e0) - X(m.s0))}%;color:${HC[m.h]}" title="${esc(m.p.name)} · ${m.act}%"><i style="width:${m.act}%"></i></div></div></div>`;
+      })
+      .join("")}`,
+    legend = `<span class="lg" style="margin:0"><span><i style="background:#3b82f6"></i>On Track</span><span><i style="background:#d97706"></i>Watch</span><span><i style="background:#dc2626"></i>Behind</span><span><i style="background:#16a34a"></i>Complete</span><span><i class="g"></i>Baseline</span></span>`;
+  /* progress curve: cumulative % complete weighted by task duration */
+  const wt = ps.flatMap((p) => p.tasks),
+    W = wt.reduce((a, t) => a + (+t.days || 1), 0) || 1,
+    pctAt = (d, base) =>
+      (wt.reduce((a, t) => {
+        const st = base ? pS(t) : t.start,
+          dy = (base ? t.pDays || t.days : t.days) || 1;
+        return a + (+t.days || 1) * Math.min(1, Math.max(0, diff(st, d) / dy));
+      }, 0) /
+        W) *
+      100,
+    actNow = wt.reduce((a, t) => a + (+t.days || 1) * (+t.pct || 0), 0) / W,
+    NP = 60,
+    pts = (base) =>
+      Array.from({ length: NP + 1 }, (_, i) => {
+        const d = addD(lo, Math.round((R * i) / NP));
+        return `${(40 + (diff(lo, d) / R) * 940).toFixed(1)},${(200 - pctAt(d, base) * 2).toFixed(1)}`;
+      }).join(" "),
+    tx = 40 + (diff(lo, TD) / R) * 940,
+    ne = 'vector-effect="non-scaling-stroke"',
+    cv = `<svg class="pc" viewBox="0 -18 1000 252" role="img" aria-label="Portfolio progress curve">${[0, 25, 50, 75, 100].map((v) => `<line x1="40" x2="980" y1="${200 - v * 2}" y2="${200 - v * 2}" stroke="var(--bd)" stroke-width="1" ${ne}/><text x="32" y="${203 - v * 2}" text-anchor="end" font-size="9" fill="var(--mu)">${v}%</text>`).join("")}${TKS.map((k) => `<text x="${(40 + k.x * 9.4).toFixed(1)}" y="216" text-anchor="middle" font-size="9" fill="var(--mu)">${k.lb}</text>`).join("")}<polyline points="${pts(true)}" fill="none" stroke="var(--mu)" stroke-width="1.5" stroke-dasharray="5 4" ${ne}/><polyline points="${pts(false)}" fill="none" stroke="var(--ac)" stroke-width="2" ${ne}/><line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="0" y2="200" stroke="#dc2626" stroke-width="1" stroke-dasharray="4 3" ${ne}/><text x="${Math.min(960, Math.max(60, tx)).toFixed(1)}" y="-5" text-anchor="middle" font-size="9" fill="#dc2626">Today</text><circle cx="${tx.toFixed(1)}" cy="${(200 - actNow * 2).toFixed(1)}" r="4.5" fill="var(--tx)"/></svg>`,
+    curve = `${cv}<div class="lg" style="margin:6px 0 0"><span><i class="g"></i>Baseline Plan</span><span><i style="background:var(--ac)"></i>Current Schedule</span><span><i style="background:var(--tx)"></i>Actual Today (${Math.round(actNow)}%)</span></div>`,
+    hs = ["Behind", "Watch", "On Track", "Complete"].map((h) => [
+      h,
+      M.filter((m) => m.h === h).length,
+      HC[h],
+    ]),
+    health = `<div class="dnw">${donut(hs, ps.length, "projects")}${lgl(hs)}</div>`;
+  return { timeline, legend, curve, health };
+}
 
 function summary() {
-  const ps = S.projects;
-  if (!ps.length)
+  if (!S.projects.length)
     return '<div class="card"><p class="sub">No projects yet. Create a project to generate the summary.</p></div>';
+  const ps = dqFilter(S.projects);
+  if (!ps.length)
+    return `<div class="rpt sm">${dqBar(0)}<div class="card hero"><h3>No Matching Projects</h3><p class="sub">No projects match these filters.</p><button class="btn" data-dqclear>Clear Filters</button></div></div>`;
   const M = ps.map(met),
     n = ps.length,
     all = M.flatMap((m) => m.open.map((t) => ({ t, p: m.p }))),
@@ -653,6 +644,7 @@ function summary() {
     mx = Math.max(1, ...sc.map((x) => x[1])),
     s0 = M.reduce((a, m) => (m.s0 < a ? m.s0 : a), M[0].s0),
     e0 = M.reduce((a, m) => (m.e0 > a ? m.e0 : a), M[0].e0);
+  const V = pfVisuals(ps, M);
   const wl = {};
   all.forEach(({ t, p }) => {
     const k = t.asg || "Unassigned",
@@ -696,11 +688,13 @@ function summary() {
     ],
     fl = (x) => `<span class="fl" data-f="${x}">${x}</span>`,
     rg = (a, b) => fd(a) + " – " + fd(b);
-  return `<div class="rpt sm"><div class="tool"><button class="btn p" id="prr">🖨 Print/Save PDF</button></div>
- <div class="rh"><div><h2>Portfolio Summary Report</h2><span class="sub">All projects · generated ${fd(TD)}</span></div><dl class="rm"><div><dt>Projects</dt><dd>${n}</dd></div><div><dt>Earliest Start</dt><dd>${fd(s0)}</dd></div><div><dt>Latest Finish</dt><dd>${fd(e0)}</dd></div></dl></div>
+  return `<div class="rpt sm"><div class="tool"><button class="btn p" id="prr">🖨 Print/Save PDF</button></div>${dqBar(n)}
+ <div class="rh"><div><h2>Portfolio Summary Report</h2><span class="sub">${S.projects.length === n ? "All projects" : `Filtered: ${n} of ${S.projects.length} projects`} · generated ${fd(TD)}</span></div><dl class="rm"><div><dt>Projects</dt><dd>${n}</dd></div><div><dt>Earliest Start</dt><dd>${fd(s0)}</dd></div><div><dt>Latest Finish</dt><dd>${fd(e0)}</dd></div></dl></div>
  <div class="kp">${K.map((k) => `<div><b${k[2] ? ' class="od"' : ""}>${k[0]}</b><span>${k[1]}</span></div>`).join("")}</div>
  <div class="rg2"><div class="card"><h3>Key Findings</h3><ul class="ins">${ins.map((x) => `<li>${x}</li>`).join("")}</ul></div><div class="card"><h3>Projects by Status</h3>${sc.map(([x, c]) => `<div class="sr"><span>${x}</span><div class="pb"><i style="width:${(c / mx) * 100}%;background:${SC[x]}"></i></div><b>${c}</b></div>`).join("")}</div></div>
+ <div class="rg2"><div class="card"><h3>Schedule Health</h3>${V.health}</div><div class="card"><h3>Portfolio Progress Curve</h3>${V.curve}</div></div>
  <div class="card"><h3>Project Overview</h3><table class="rt"><thead><tr><th>Project</th><th>Client</th><th>Owner</th><th>Priority</th><th>Status</th><th>Current Phase</th><th>Progress (Actual/Planned)</th><th class="n">SPI</th><th>Schedule</th><th class="n">Finish Var.</th><th class="n">Overdue</th><th>Health</th></tr></thead><tbody>${M.map((m) => `<tr data-o="${m.p.id}" style="cursor:pointer"><td><b>${esc(m.p.name)}</b><div class="sub">${esc(m.p.code)}</div></td><td>${esc(m.p.client || "—")}</td><td>${esc(m.p.owner || "—")}</td><td><span class="pill" data-s="${m.p.pri}">${esc(m.p.pri || "—")}</span></td><td><span class="pill" data-s="${stOf(m.p)}">${stOf(m.p)}</span></td><td>${esc(curPhase(m.p))}</td><td><div class="pb"><i style="width:${m.act}%"></i></div>${m.act}% / ${m.pl}%</td><td class="n ${m.spi != null && m.spi < 0.9 ? "od" : ""}">${m.spi == null ? "–" : m.spi.toFixed(2)}</td><td>${rg(m.s0, m.e0)}</td><td class="n ${m.vf > 0 ? "od" : ""}">${m.vf > 0 ? "+" : ""}${m.vf} d</td><td class="n ${m.od.length ? "od" : ""}">${m.od.length}</td><td>${fl(m.h)}</td></tr>`).join("")}</tbody></table></div>
+ <div class="card"><div class="ch"><h3>Portfolio Timeline</h3>${V.legend}</div>${V.timeline}</div>
  <div class="rg2"><div class="card"><h3>Progress by Project</h3>${M.map((m) => `<div class="sr"><span>${esc(m.p.name)}</span><div><div class="pb"><i style="width:${m.pl}%;background:var(--mu);opacity:.55"></i></div><div class="pb"><i style="width:${m.act}%;background:var(--ac)"></i></div></div><b>${m.act}% / ${m.pl}%</b></div>`).join("")}<div class="lgd"><span><i style="border-color:var(--mu);opacity:.55"></i>Planned to Date</span><span><i style="border-color:var(--ac)"></i>Actual Progress</span></div></div><div class="card"><h3>Workload by Assignee (Open Tasks, All Projects)</h3><table class="rt"><thead><tr><th>Assignee</th><th class="n">Projects</th><th class="n">Open Tasks</th><th class="n">Open Days</th><th class="n">Overdue</th></tr></thead><tbody>${wr.map(([k, o]) => `<tr><td><b>${esc(k)}</b></td><td class="n">${o.ps.size}</td><td class="n">${o.n}</td><td class="n">${o.d}</td><td class="n ${o.od ? "od" : ""}">${o.od}</td></tr>`).join("") || '<tr><td colspan="5" class="sub">No open tasks.</td></tr>'}</tbody></table></div></div>
  <div class="card"><h3>Overdue Tasks</h3>${late.length ? `<table class="rt"><thead><tr><th>Task</th><th>Project</th><th>Phase</th><th>Assignee</th><th>Due</th><th class="n">Days Late</th><th class="n">%</th></tr></thead><tbody>${late.map(({ t, p }) => `<tr data-o="${p.id}" style="cursor:pointer"><td><b>${esc(t.name)}</b></td><td>${esc(p.name)}</td><td>${esc(phName(p, t.ph))}</td><td>${esc(t.asg || "—")}</td><td>${fd(end(t))}</td><td class="n od">${diff(end(t), TD)}</td><td class="n">${t.pct}%</td></tr>`).join("")}</tbody></table>` : '<p class="sub">No overdue tasks across the portfolio.</p>'}</div></div>`;
 }
