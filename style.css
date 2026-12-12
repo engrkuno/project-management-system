@@ -21,6 +21,7 @@
  *   16 · Team & Access dialog
  *   17 · Team directory: online status
  *   18 · Dashboard: filters, progress curve, timeline fixes
+ *   19 · Slim dashboard; filters, charts and timeline now live in the Summary Report
  */
 
 /* ======================================================================
@@ -1892,7 +1893,7 @@ tr.dov td {
   display: flex;
   gap: 10px;
 }
-.k6 {
+.kpi {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
@@ -2157,7 +2158,7 @@ tr.dov td {
   top: 4px;
 }
 @media (max-width: 1300px) {
-  .k6 {
+  .kpi {
     grid-template-columns: repeat(3, 1fr);
   }
   .g3 {
@@ -2171,7 +2172,7 @@ tr.dov td {
   }
 }
 @media (max-width: 600px) {
-  .k6 {
+  .kpi {
     grid-template-columns: 1fr 1fr;
   }
   .tmr {
@@ -2181,7 +2182,7 @@ tr.dov td {
 /* ======================================================================
    07 · Overlap fixes and animations
    ====================================================================== */
-.k6 {
+.kpi {
   grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)) !important;
 }
 .kx {
@@ -2292,22 +2293,22 @@ tr.dov td {
 .dsh > :nth-child(7) {
   animation-delay: 0.48s;
 }
-.k6 > .kx {
+.kpi > .kx {
   animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.k6 > .kx:nth-child(2) {
+.kpi > .kx:nth-child(2) {
   animation-delay: 0.08s;
 }
-.k6 > .kx:nth-child(3) {
+.kpi > .kx:nth-child(3) {
   animation-delay: 0.16s;
 }
-.k6 > .kx:nth-child(4) {
+.kpi > .kx:nth-child(4) {
   animation-delay: 0.24s;
 }
-.k6 > .kx:nth-child(5) {
+.kpi > .kx:nth-child(5) {
   animation-delay: 0.32s;
 }
-.k6 > .kx:nth-child(6) {
+.kpi > .kx:nth-child(6) {
   animation-delay: 0.4s;
 }
 .dsh .pb i,
@@ -3378,7 +3379,7 @@ h5 {
 }
 .kx b,
 .sub b,
-.k6 b {
+.kpi b {
   font-weight: 600;
 }
 
@@ -3595,10 +3596,6 @@ h5 {
   margin-left: auto;
   align-self: center;
 }
-.dsh.nf,
-.dsh.nf * {
-  animation: none !important;
-}
 .tmh {
   height: 36px;
 }
@@ -3622,4 +3619,26 @@ h5 {
   transform: none;
   box-shadow: var(--sh);
   border-color: var(--bd);
+}
+
+/* ======================================================================
+   19 · Slim dashboard; filters, charts and timeline now live in the Summary Report
+   ====================================================================== */
+.rpt .dq {
+  margin: 0 0 16px;
+}
+.rpt .tmr {
+  cursor: pointer;
+}
+.rpt .ab,
+.rpt .bl,
+.rpt .td2,
+.rpt .pb i {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+@media print {
+  .dq {
+    display: none !important;
+  }
 }
