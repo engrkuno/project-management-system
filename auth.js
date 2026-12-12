@@ -156,7 +156,7 @@
   /* ---------- 3. Session (enter · sign out · idle timeout) ---------- */
   async function enter(session) {
     if (!session) return login();
-    card(`<p class="sub">Loading your workspace…</p>`);
+    card(`<p class="sub ldg"><i class="spn"></i>Loading your workspace…</p>`);
     const pr = await sb
       .from("taskflow_profiles")
       .select("id,email,full_name,role,active,avatar")
@@ -737,7 +737,11 @@
     });
   }
   const touch = () => {
-    if (ME && !document.hidden) sb.rpc("tf_touch").then(() => {}, () => {});
+    if (ME && !document.hidden)
+      sb.rpc("tf_touch").then(
+        () => {},
+        () => {},
+      );
   };
   const ago = (ts) => {
     const s = Math.max(0, (Date.now() - new Date(ts)) / 1000);
@@ -807,7 +811,11 @@
       if (error) {
         sel.value = prev.role;
         chk.checked = prev.active;
-        return toast(/administrator/i.test(error.message || "") ? "At least one active administrator is required." : "Could not update that user.");
+        return toast(
+          /administrator/i.test(error.message || "")
+            ? "At least one active administrator is required."
+            : "Could not update that user.",
+        );
       }
       prev.role = role;
       prev.active = chk.checked;
