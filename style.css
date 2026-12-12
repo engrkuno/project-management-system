@@ -23,6 +23,7 @@
  *   18 · Dashboard: filters, progress curve, timeline fixes
  *   19 · Slim dashboard; filters, charts and timeline now live in the Summary Report
  *   20 · Dashboard layout: soft rounded cards, pastel focus cards, rings, paired bars
+ *   21 · Micro-interactions
  */
 
 /* ======================================================================
@@ -3861,9 +3862,6 @@ h5 {
   transform-origin: left;
   animation: grow 0.9s 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.dsh .rg {
-  animation: rgin 1s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
 @media (max-width: 1100px) {
   .gA {
     grid-template-columns: 1fr;
@@ -3964,4 +3962,227 @@ h5 {
 }
 .rpt .lgl div {
   padding: 3px 0;
+}
+
+/* ======================================================================
+   21 · Micro-interactions (all switched off for "reduce motion")
+   ====================================================================== */
+.ro #addp,
+.ro #newb2 {
+  display: none;
+}
+/* buttons */
+.btn,
+.sa {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.15s,
+    box-shadow 0.2s,
+    background 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+.btn:hover {
+  transform: translateY(-1px);
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn.p:hover {
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--ac) 32%, transparent);
+}
+.mi {
+  position: relative;
+  overflow: hidden;
+}
+.rpl {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.18;
+  transform: scale(0);
+  pointer-events: none;
+  animation: rpl 0.6s ease-out forwards;
+}
+@keyframes rpl {
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+/* sidebar: sliding highlight + icon nudge */
+aside a,
+aside button {
+  position: relative;
+  z-index: 1;
+}
+aside svg {
+  transition: transform 0.25s;
+}
+aside a:hover svg,
+aside button:hover svg {
+  transform: scale(1.12);
+}
+.nvi {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 0;
+  border-radius: 9px;
+  background: #ffffff1f;
+  box-shadow: inset 3px 0 0 var(--ac);
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    transform 0.38s cubic-bezier(0.65, 0, 0.25, 1),
+    width 0.38s,
+    height 0.38s,
+    opacity 0.2s;
+}
+.fx aside a[data-nav].on {
+  background: transparent;
+  box-shadow: none;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#theme svg.turn {
+  animation: turn 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* cards: spotlight that follows the pointer, tilt on focus cards */
+.kx,
+.tk {
+  position: relative;
+  overflow: hidden;
+}
+.kx::after,
+.tk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+  background: radial-gradient(
+    220px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--ac) 12%, transparent),
+    transparent 70%
+  );
+}
+.kx:hover::after,
+.tk:hover::after {
+  opacity: 1;
+}
+.kx .ic {
+  transition: transform 0.3s cubic-bezier(0.3, 0.9, 0.3, 1.3);
+}
+.kx:hover .ic {
+  transform: scale(1.1) rotate(-5deg);
+}
+.tk {
+  transition:
+    transform 0.14s ease-out,
+    background 0.2s;
+  will-change: transform;
+}
+/* lists: rows rise in one after another; rows nudge on hover */
+.dsh .pl,
+.dsh .li {
+  animation: rises 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.dsh .ch + .pl,
+.dsh .ch + .li {
+  animation-delay: 0.34s;
+}
+.dsh .pl:nth-child(3),
+.dsh .li:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.dsh .pl:nth-child(4),
+.dsh .li:nth-child(4) {
+  animation-delay: 0.46s;
+}
+.dsh .pl:nth-child(5),
+.dsh .li:nth-child(5) {
+  animation-delay: 0.52s;
+}
+.dsh .li:nth-child(6) {
+  animation-delay: 0.58s;
+}
+.pl,
+.li {
+  transition:
+    background 0.15s,
+    padding 0.15s;
+}
+.dsh .pl:hover {
+  background: var(--ac2);
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: 12px;
+}
+/* rings draw themselves; online dots pulse; avatars spread on hover */
+@keyframes ringdraw {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+.dsh .rg circle[pathLength] {
+  animation: ringdraw 1.1s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes ping {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
+  }
+}
+.pwrap[data-on="1"] .pdot {
+  animation: ping 2s infinite;
+}
+.avs .av {
+  transition: margin 0.25s;
+}
+.avs:hover .av {
+  margin-left: 3px;
+}
+/* summary report: cards fade up when scrolled into view */
+.fx .rv {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 0.6s ease,
+    transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.fx .rv.in {
+  opacity: 1;
+  transform: none;
+}
+@media print {
+  .rv {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .rpl,
+  .nvi {
+    display: none !important;
+  }
+}
+/* loading spinner */
+.spn {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 10px;
+  vertical-align: -2px;
+  border: 2px solid var(--bd);
+  border-top-color: var(--ac);
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
 }
