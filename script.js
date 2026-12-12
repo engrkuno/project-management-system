@@ -12,7 +12,7 @@
  *   6. Rendering                 render(), sidebar, keeping scroll/focus on edits
  *   7. Events                    clicks, typing, changes, board drag-and-drop, theme
  *   8. Gantt Settings popover
- *   9. Motion                    view/tab transitions, tab indicator, KPI count-up
+ *   9. Motion                    view/tab transitions, tab indicator, KPI count-up, micro-interactions
  *  10. Print engine              Print / Save PDF sheets
  *  11. Drag to reorder           phases and tasks
  *  12. New Project dialog
@@ -323,17 +323,14 @@ function dash() {
     done = pc(tasks.filter((t) => t.pct >= 100).length),
     prog = pc(tasks.filter((t) => t.pct > 0 && t.pct < 100).length),
     back = tt ? Math.max(0, 100 - done - prog) : 0,
-    ring = (r, v, col) => {
-      const C = 2 * Math.PI * r,
-        l = (C * v) / 100;
-      return `<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--bd)" stroke-width="14"/>${v ? `<circle cx="100" cy="100" r="${r}" fill="none" stroke="${col}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${l.toFixed(1)} ${(C - l).toFixed(1)}" transform="rotate(-90 100 100)"/>` : ""}`;
-    },
+    ring = (r, v, col) =>
+      `<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--bd)" stroke-width="14"/>${v ? `<circle cx="100" cy="100" r="${r}" fill="none" stroke="${col}" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="${v} ${100 - v}" transform="rotate(-90 100 100)"/>` : ""}`,
     legend = [
       ["Done", done, HC.Complete],
       ["In Progress", prog, "var(--ac)"],
       ["Backlog", back, "var(--mu)"],
     ];
-  return `<div class="dsh"><div class="db-h"><div><h2>Good ${hr < 12 ? "morning" : hr < 18 ? "afternoon" : "evening"}</h2><p>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} · ${hl}</p></div><div class="ba">${who.length ? stack : ""}<button class="btn" data-nav="summary">Summary Report</button><button class="btn p" id="newb2">+ New Project</button></div></div>
+  return `<div class="dsh"><div class="db-h"><div><h2>Good ${hr < 12 ? "morning" : hr < 18 ? "afternoon" : "evening"}</h2><p>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} · ${hl}</p></div><div class="ba">${who.length ? stack : ""}<button class="btn" data-nav="summary">Summary Report</button></div></div>
  <div class="kpi">${kx("fo", "#6366f1", act.length, "Active Projects", `${n} total · ${n - act.length} completed`)}${kx("tr", "#16a34a", avg + "%", "Portfolio Progress", `Plan ${avp}% · <span class="${dv < 0 ? "dw" : "up"}">${dv >= 0 ? "▲ +" : "▼ "}${dv} pts</span>`)}${kx("al", "#dc2626", od.length, "Overdue Tasks", od.length ? `across ${odp} project${odp > 1 ? "s" : ""}` : "All clear", od.length ? "od" : "")}${kx("sh", "#d97706", beh.length, "Behind Plan", `${wat.length} on watch`, beh.length ? "od" : "")}${kx("ca", "#8b5cf6", d14.length, "Due in 14 Days", up.length ? "Next: " + fd(end(up[0].t)) : "Nothing upcoming")}</div>
  <div class="gA"><div class="card"><div class="ch"><h3>Today's Focus</h3><a class="sa" data-nav="summary">See All</a></div><div class="tkg">${cards}</div></div>
  <div class="card"><div class="ch"><h3>Task Progress</h3><span class="sub">Total tasks ${tt}</span></div><div class="rgw"><div class="rgl">${legend.map(([l, v, c]) => `<div class="rl"><span><i style="background:${c}"></i>${l}</span><b>${v}%</b></div>`).join("")}</div><svg class="rg" viewBox="0 0 200 200" role="img" aria-label="Task progress">${ring(86, done, legend[0][2])}${ring(64, prog, legend[1][2])}${ring(42, back, legend[2][2])}</svg></div></div></div>
@@ -1308,7 +1305,7 @@ $("#theme").onclick = () => {
 let _lv, _lk, _lk2, _tp;
 const cu = () => {
   if (window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches) return;
-  document.querySelectorAll(".kx b").forEach((el) => {
+  document.querySelectorAll(".kx b,.rl b,.pl .pr b,.tkf b").forEach((el) => {
     const m = /^(\d+)(%?)$/.exec(el.textContent.trim());
     if (!m) return;
     const to = +m[1],
@@ -1327,6 +1324,8 @@ const cu = () => {
   render = function () {
     _r();
     fitGW();
+    navIndicator();
+    reveal();
     {
       const k = S.view + "|" + S.open,
         k2 = k + "|" + S.tab,
@@ -1373,6 +1372,107 @@ const cu = () => {
     });
   };
 }
+/* ---------- 9b. Micro-interactions ----------
+   Everything here is decoration: it is switched off when the system asks for reduced motion. */
+const calm = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches);
+document.documentElement.classList.toggle("fx", !calm());
+
+/* Sidebar: a highlight that slides between Dashboard / Projects / Summary Report */
+function navIndicator() {
+  const as = $("aside");
+  if (!as) return;
+  let i = as.querySelector(".nvi");
+  if (!i) {
+    i = document.createElement("i");
+    i.className = "nvi";
+    as.prepend(i);
+  }
+  const on = as.querySelector("a[data-nav].on");
+  i.style.opacity = on ? 1 : 0;
+  if (!on) return;
+  i.style.width = on.offsetWidth + "px";
+  i.style.height = on.offsetHeight + "px";
+  i.style.transform = `translate(${on.offsetLeft}px,${on.offsetTop}px)`;
+}
+addEventListener("resize", navIndicator);
+
+/* Summary report: cards fade up as they scroll into view */
+let _io;
+function reveal() {
+  if (_io) _io.disconnect();
+  if (calm() || !("IntersectionObserver" in window)) return;
+  _io = new IntersectionObserver(
+    (es) =>
+      es.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add("in");
+          _io.unobserve(e.target);
+        }
+      }),
+    { threshold: 0.06 },
+  );
+  document.querySelectorAll(".rpt.sm>.card,.rpt.sm .rg2>.card,.rpt.sm .kp>*").forEach((el, i) => {
+    el.classList.add("rv");
+    el.style.transitionDelay = Math.min(i * 40, 240) + "ms";
+    _io.observe(el);
+  });
+}
+
+/* Buttons: a soft ripple from the point of contact */
+document.addEventListener("pointerdown", (e) => {
+  if (calm()) return;
+  const b = e.target.closest && e.target.closest(".btn,.sa,.mi");
+  if (!b || b.disabled) return;
+  const r = b.getBoundingClientRect(),
+    s = Math.max(r.width, r.height) * 2,
+    i = document.createElement("i");
+  i.className = "rpl";
+  i.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;
+  b.appendChild(i);
+  i.addEventListener("animationend", () => i.remove());
+});
+
+/* Focus cards tilt toward the pointer; KPI and focus cards get a soft spotlight that follows it */
+let _tilt = null;
+document.addEventListener(
+  "pointermove",
+  (e) => {
+    if (calm() || e.pointerType === "touch") return;
+    const c = e.target.closest && e.target.closest(".tk,.kx");
+    if (_tilt && _tilt !== c) {
+      _tilt.style.transform = "";
+      _tilt = null;
+    }
+    if (!c) return;
+    const r = c.getBoundingClientRect(),
+      x = (e.clientX - r.left) / r.width,
+      y = (e.clientY - r.top) / r.height;
+    c.style.setProperty("--mx", x * 100 + "%");
+    c.style.setProperty("--my", y * 100 + "%");
+    if (c.classList.contains("tk")) {
+      c.style.transform = `perspective(700px) rotateX(${((0.5 - y) * 6).toFixed(2)}deg) rotateY(${((x - 0.5) * 8).toFixed(2)}deg) translateY(-2px)`;
+      _tilt = c;
+    }
+  },
+  { passive: true },
+);
+document.addEventListener("pointerout", (e) => {
+  if (!e.relatedTarget && _tilt) {
+    _tilt.style.transform = "";
+    _tilt = null;
+  }
+});
+
+/* Theme button: the icon spins once */
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("#theme");
+  if (!b || calm()) return;
+  const s = b.querySelector("svg");
+  s.classList.remove("turn");
+  void s.getBoundingClientRect();
+  s.classList.add("turn");
+});
+
 /* ======================================================================
    10. PRINT ENGINE
    Splits the Gantt into sheets cut on week lines, sized for the chosen paper.
