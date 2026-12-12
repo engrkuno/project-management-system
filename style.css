@@ -3842,63 +3842,6 @@ h5 {
 .pl .pr b {
   font-size: 15px;
 }
-.bars {
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 10px;
-  height: 200px;
-  margin-top: 6px;
-}
-.bg2 {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 5px;
-  cursor: pointer;
-}
-.bg2::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 22px;
-  border-radius: 14px;
-  background: repeating-linear-gradient(
-    135deg,
-    transparent 0 5px,
-    color-mix(in srgb, var(--mu) 18%, transparent) 5px 6px
-  );
-}
-.bp {
-  position: relative;
-  width: 18px;
-  min-height: 6px;
-  height: calc((100% - 22px) * var(--h) / 100);
-  margin-bottom: 22px;
-  border-radius: 99px;
-  background: var(--ac);
-  box-shadow: 0 0 0 3px var(--card);
-}
-.bp.pln {
-  background: color-mix(in srgb, var(--mu) 40%, var(--card));
-}
-.bnm {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  text-align: center;
-  font-size: 11px;
-  color: var(--mu);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 @keyframes growy {
   from {
     transform: scaleY(0);
@@ -3933,4 +3876,92 @@ h5 {
   .tk {
     min-height: 0;
   }
+}
+
+/* Progress Tracker: paired pill bars with striped tracks (planned vs actual) */
+.lgp {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: -4px 0 14px;
+  flex-wrap: wrap;
+}
+.lgp span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--mu) 10%, var(--card));
+  color: var(--mu);
+  font-size: 11.5px;
+}
+.lgp i {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.bars {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 12px;
+  height: 210px;
+}
+.bg2 {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding-bottom: 22px;
+  cursor: pointer;
+}
+.bc {
+  position: relative;
+  width: 22px;
+  border-radius: 12px 12px 99px 99px;
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--mu) 20%, transparent) 5px 6px
+  );
+}
+.bp {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  bottom: 0;
+  height: calc(var(--h) * 1%);
+  min-height: 12px;
+  border-radius: 99px;
+  background: var(--ac);
+  box-shadow: 0 0 0 3px var(--card);
+}
+.bp.pln {
+  background: color-mix(in srgb, var(--mu) 45%, var(--card));
+}
+.bnm {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--mu);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Summary report: compact Schedule Health */
+.rpt .dnw {
+  gap: 16px;
+  align-items: center;
+}
+.rpt .dnt {
+  width: 108px;
+}
+.rpt .lgl div {
+  padding: 3px 0;
 }
