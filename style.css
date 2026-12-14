@@ -24,6 +24,7 @@
  *   19 · Slim dashboard; filters, charts and timeline now live in the Summary Report
  *   20 · Dashboard layout: soft rounded cards, pastel focus cards, rings, paired bars
  *   21 · Micro-interactions
+ *   22 · Mobile: slide-in sidebar, touch targets, phone layouts
  */
 
 /* ======================================================================
@@ -1163,13 +1164,6 @@ tr.dov td {
   }
 }
 @media (max-width: 800px) {
-  aside {
-    width: 60px;
-  }
-  aside span,
-  .brand b {
-    display: none;
-  }
   .tb,
   main {
     padding: 14px;
@@ -1377,13 +1371,6 @@ tr.dov td {
   }
 }
 @media screen and (max-width: 800px) {
-  aside {
-    width: 60px;
-    padding: 14px 8px;
-  }
-  .nl {
-    display: none;
-  }
   .tb {
     padding: 12px 16px;
   }
@@ -1640,10 +1627,6 @@ tr.dov td {
   }
 }
 @media screen and (max-width: 800px) {
-  .sl,
-  .nlh {
-    display: none;
-  }
   .avs {
     display: none;
   }
@@ -3113,16 +3096,6 @@ tr.dov td {
   }
 }
 @media (max-width: 800px) {
-  .usr {
-    margin: 8px 4px;
-    padding: 8px 4px;
-  }
-  .usr .uc > div {
-    display: none;
-  }
-  .usr .uc {
-    justify-content: center;
-  }
   .ub .btn {
     padding: 5px 0;
     font-size: 10px;
@@ -3341,20 +3314,6 @@ tr.dov td {
   display: none;
 }
 @media (max-width: 800px) {
-  .usb span,
-  .usb .cv {
-    display: none;
-  }
-  .usb {
-    justify-content: center;
-    padding: 7px 0;
-  }
-  .usr .uc > div {
-    display: none;
-  }
-  .usr .uc {
-    justify-content: center;
-  }
 }
 @media print {
   .umenu {
@@ -4189,13 +4148,245 @@ aside button:hover svg {
 
 /* Summary report: Projects by Status takes 70% of the row, Schedule Health 30% */
 .rpt .rg2.rg73 {
-  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
 }
 .rpt .dnw {
   flex-wrap: wrap;
 }
-@media (max-width: 1000px) {
+@media screen and (max-width: 1000px) {
   .rpt .rg2.rg73 {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ======================================================================
+   22 · Mobile: slide-in sidebar, touch targets, phone layouts
+   ====================================================================== */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+button,
+.btn,
+a,
+select {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.mbtn {
+  display: none;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--tx);
+  cursor: pointer;
+}
+.mbtn svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
+#scrim {
+  display: none;
+}
+.mv {
+  display: none;
+  width: 100%;
+  margin-top: 10px;
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .mv {
+    display: block;
+  }
+}
+@media (max-width: 800px) {
+  .mbtn {
+    display: inline-grid;
+  }
+  aside {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(280px, 86vw);
+    height: 100dvh;
+    padding: calc(18px + env(safe-area-inset-top, 0px)) 12px 18px;
+    transform: translateX(-104%);
+    transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    z-index: 400;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  body.nav-open aside {
+    transform: none;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.4);
+  }
+  #scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 350;
+    background: rgba(10, 20, 40, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  body.nav-open #scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  body.nav-open {
+    overflow: hidden;
+  }
+  .tb {
+    gap: 10px;
+    padding: 10px 14px;
+  }
+  .tb h1 {
+    font-size: 17px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  main {
+    padding: 14px 12px 32px;
+  }
+  .db-h {
+    align-items: flex-start;
+  }
+  .db-h h2 {
+    font-size: 21px;
+  }
+  .kpi {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px;
+  }
+  .kpi > .kx:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .kx {
+    padding: 14px;
+  }
+  .kx b {
+    font-size: 26px;
+  }
+  .dsh .card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+  .tk {
+    min-height: 170px;
+  }
+  .tk h4 {
+    font-size: 19px;
+  }
+  .dh {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .trow {
+    gap: 10px;
+  }
+  .tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tabs a {
+    white-space: nowrap;
+  }
+  .kb {
+    grid-template-columns: repeat(4, minmax(82vw, 1fr));
+    scroll-snap-type: x mandatory;
+  }
+  .kc {
+    scroll-snap-align: start;
+  }
+  .gw {
+    scroll-padding-left: 190px;
+  }
+  .pn {
+    width: 110px !important;
+  }
+  .card:has(.lt) {
+    overflow-x: auto;
+  }
+  .mb {
+    padding: 18px;
+  }
+  .ac {
+    padding: 22px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  .umenu {
+    max-width: calc(100vw - 16px);
+  }
+}
+@media (max-width: 520px) {
+  #newb .lbl {
+    display: none;
+  }
+  #newb {
+    padding: 8px 14px;
+  }
+  .dq label,
+  .dq select {
+    width: 100%;
+  }
+  .dq .sub {
+    margin-left: 0;
+  }
+}
+@media (pointer: coarse) {
+  .btn,
+  select,
+  input:not([type="checkbox"]):not([type="radio"]) {
+    min-height: 42px;
+  }
+  aside a,
+  aside button {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .tabs a {
+    padding: 10px 16px;
+  }
+  .mi {
+    padding: 12px;
+  }
+}
+@media (hover: none) {
+  .btn:hover {
+    transform: none;
+  }
+  .kx::after,
+  .tk::after {
+    display: none;
+  }
+}
+/* Summary report: Projects by Status 75% / Schedule Health 25%, on screen and in print */
+@media print {
+  .rpt .rg2.rg73 {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .rpt .rg2.rg73 .dnt {
+    width: 80px;
   }
 }
