@@ -4186,3 +4186,16 @@ aside button:hover svg {
   border-radius: 50%;
   animation: turn 0.8s linear infinite;
 }
+
+/* Summary report: Projects by Status takes 70% of the row, Schedule Health 30% */
+.rpt .rg2.rg73 {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+}
+.rpt .dnw {
+  flex-wrap: wrap;
+}
+@media (max-width: 1000px) {
+  .rpt .rg2.rg73 {
+    grid-template-columns: 1fr;
+  }
+}
