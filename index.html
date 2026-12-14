@@ -7,14 +7,19 @@
       content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'"
     />
     <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#0e1b3c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Taskflow – Project Management</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body class="locked">
     <div class="app">
-<!-- Sidebar: navigation, project list, theme toggle (the signed-in user box is added by auth.js) -->
-      <aside>
+      <!-- Sidebar: navigation, project list, theme toggle (the signed-in user box is added by auth.js) -->
+      <div id="scrim"></div>
+      <aside id="sidebar">
         <div class="brand"><i>◆</i><b>Taskflow</b></div>
         <div class="nl">Workspace</div>
         <a data-nav="dash" tabindex="0" role="button"
@@ -41,18 +46,22 @@
           ><span>Toggle Theme</span>
         </button>
       </aside>
-<!-- Main area: top bar + #app (every screen is drawn into #app by script.js) -->
+      <!-- Main area: top bar + #app (every screen is drawn into #app by script.js) -->
       <section class="mn">
         <div class="tb">
+          <button id="menu" class="mbtn" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </button>
           <h1 id="ttl"></h1>
           <div class="sp"></div>
           <div class="avs" id="avs"></div>
-          <span class="sub" id="dt"></span><button class="btn p" id="newb">+ New Project</button>
+          <span class="sub" id="dt"></span
+          ><button class="btn p" id="newb">+<span class="lbl"> New Project</span></button>
         </div>
         <main id="app"></main>
       </section>
     </div>
-<!-- New Project dialog -->
+    <!-- New Project dialog -->
     <div class="modal" id="modal">
       <div class="mb">
         <h2>Create New Project</h2>
@@ -83,7 +92,7 @@
         </div>
       </div>
     </div>
-<!-- Scripts: Supabase library (pinned + integrity-checked) → app logic → sign-in and cloud sync -->
+    <!-- Scripts: Supabase library (pinned + integrity-checked) → app logic → sign-in and cloud sync -->
     <noscript>Taskflow needs JavaScript to run.</noscript>
     <script
       src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
