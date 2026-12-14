@@ -12,7 +12,8 @@
  *   6. Rendering                 render(), sidebar, keeping scroll/focus on edits
  *   7. Events                    clicks, typing, changes, board drag-and-drop, theme
  *   8. Gantt Settings popover
- *   9. Motion                    view/tab transitions, tab indicator, KPI count-up, micro-interactions
+ *   9. Motion                    view/tab transitions, tab indicator, KPI count-up, micro-interactions,
+ *                                mobile slide-in sidebar and swipe gestures
  *  10. Print engine              Print / Save PDF sheets
  *  11. Drag to reorder           phases and tasks
  *  12. New Project dialog
@@ -418,7 +419,7 @@ function board(p) {
         ts
           .map((t) => {
             const ph = p.phases.find((x) => x.id === t.ph);
-            return `<div class="kd${t.pct >= 100 ? " dn" : ""}" draggable="true" data-drag="${t.id}" style="--cc:${ph ? ph.color : "var(--ac)"}"><div class="kt">${av(t.asg)}<b>${esc(t.name)}</b></div>${ph && t.pct < 100 ? `<span class="tag">${esc(ph.name)}</span>` : ""}<div class="kf"><span>${dl(t)}</span><span>${t.pct > 0 ? "✓ " + t.pct + "%" : ""}</span></div></div>`;
+            return `<div class="kd${t.pct >= 100 ? " dn" : ""}" draggable="true" data-drag="${t.id}" style="--cc:${ph ? ph.color : "var(--ac)"}"><div class="kt">${av(t.asg)}<b>${esc(t.name)}</b></div>${ph && t.pct < 100 ? `<span class="tag">${esc(ph.name)}</span>` : ""}<div class="kf"><span>${dl(t)}</span><span>${t.pct > 0 ? "✓ " + t.pct + "%" : ""}</span></div><select class="mv" data-mv="${t.id}" aria-label="Move task to">${cols.map(([o]) => `<option${o === c ? " selected" : ""}>${o}</option>`).join("")}</select></div>`;
           })
           .join("") || '<p class="sub ke">No tasks</p>'
       }</div>`;
@@ -446,14 +447,17 @@ const bars = (t, ph, rs, PL) => {
     `<div class="bar" title="${esc(t.name)}" style="left:${diff(rs, t.start) * DW}px;width:${t.days * DW}px;background:${ph.color}"><i style="width:${t.pct}%"></i>${ov}</div>`
   );
 };
+/* Gantt column visibility: on phones the planned/actual columns start hidden (until the user picks) */
+const colOn = (k) => (S[k] === undefined ? innerWidth > 700 : S[k] !== false);
 function gantt(p) {
   const [s0, e0] = span(p),
     a0 = p.tasks.reduce((m, t) => (pS(t) < m ? pS(t) : m), s0),
     b0 = p.tasks.reduce((m, t) => (pE(t) > m ? pE(t) : m), e0),
     rs = addD(a0, -3),
-    PL = S.showPlan !== false,
-    AC = S.showAct !== false,
-    LW = 586 + (PL ? 286 : 0) + (AC ? 338 : 0),
+    PL = colOn("showPlan"),
+    AC = colOn("showAct"),
+    FW = innerWidth <= 700 ? 190 : 340,
+    LW = 246 + FW + (PL ? 286 : 0) + (AC ? 338 : 0),
     n = diff(rs, addD(b0, 7)) + 1,
     tw = n * DW,
     names = [...new Set(S.projects.flatMap((x) => x.tasks.map((t) => t.asg)).filter(Boolean))];
@@ -486,7 +490,7 @@ function gantt(p) {
     rows += `<tr class="addr" data-adds="${ph.id}"><td class="s"><button class="add" data-add="${ph.id}">+ Add Task</button></td>${"<td></td>".repeat(3 + (PL ? 3 : 0) + (AC ? 3 : 0))}<td class="tl"><div class="lane">${tl}</div></td></tr>`;
   });
   return `<div class="phd"><div class="pt"><h2>${esc(p.name)}</h2><span class="ps">Project Schedule<span class="pgn"></span></span></div><dl class="pm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Due</dt><dd>${fd(span(p)[1])}</dd></div><div><dt>Progress</dt><dd class="pgr"><span class="pbx"><i style="width:${prog(p)}%"></i></span>${prog(p)}%</dd></div><div><dt>Printed</dt><dd>${fd(TD)}</dd></div></dl></div><div class="lg"><span><i style="background:var(--ac)"></i>Actual</span><span><i class="g"></i>Planned Baseline</span><span><i style="background:#dc2626"></i>Beyond Planned End</span><span><i style="background:#dc2626;width:2px;height:12px;border-radius:0"></i>Today</span></div><datalist id="nm">${names.map((v) => `<option>${esc(v)}`).join("")}</datalist>
- <div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}"><table style="width:${LW + tw}px"><colgroup><col style="width:340px"><col style="width:150px">${PL ? '<col style="width:130px"><col style="width:78px"><col style="width:78px">' : ""}${AC ? '<col style="width:130px"><col style="width:78px"><col style="width:130px">' : ""}<col style="width:62px"><col style="width:34px"><col style="width:${tw}px"></colgroup><thead><tr><th class="s">Task</th><th>Assigned</th>${PL ? "<th>Plan Start</th><th>Plan Days</th><th>Variance</th>" : ""}${AC ? "<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>" : ""}<th>%</th><th></th><th class="tl"><div class="tlh">${wk}${tl}</div></th></tr></thead><tbody>${rows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`;
+ <div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}"><table style="width:${LW + tw}px"><colgroup><col style="width:${FW}px"><col style="width:150px">${PL ? '<col style="width:130px"><col style="width:78px"><col style="width:78px">' : ""}${AC ? '<col style="width:130px"><col style="width:78px"><col style="width:130px">' : ""}<col style="width:62px"><col style="width:34px"><col style="width:${tw}px"></colgroup><thead><tr><th class="s">Task</th><th>Assigned</th>${PL ? "<th>Plan Start</th><th>Plan Days</th><th>Variance</th>" : ""}${AC ? "<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>" : ""}<th>%</th><th></th><th class="tl"><div class="tlh">${wk}${tl}</div></th></tr></thead><tbody>${rows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`;
 }
 /* ---------- 5.6 Schedule metrics (used by dashboard, summary and report) ---------- */
 
@@ -886,8 +890,8 @@ function detail(p) {
    )}</div>${t === "gantt" ? gtools() : ""}</div><div class="tc">${t === "gantt" ? gantt(p) : t === "board" ? board(p) : t === "report" ? report(p) : overview(p)}</div>`;
 }
 function gtools() {
-  const PL = S.showPlan !== false,
-    AC = S.showAct !== false;
+  const PL = colOn("showPlan"),
+    AC = colOn("showAct");
   return `<div class="gtl"><button class="btn" id="today">Jump to Today</button><div class="gset"><button class="btn gbtn" id="gsb" aria-haspopup="dialog" aria-expanded="${GP}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings<svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="pop${GP ? " show st" : ""}" id="gpop" role="dialog" aria-label="Gantt Settings"><div class="ph2"><h5>Gantt Settings</h5><p>Choose which columns to show and how the chart prints.</p></div><div class="pb2"><div class="sec">Columns</div><button class="sw" id="tplan" role="switch" aria-checked="${PL}"><span><b>Planned Columns</b><small>Plan Start · Days · Variance</small></span><i></i></button><button class="sw" id="tact" role="switch" aria-checked="${AC}"><span><b>Actual Dates</b><small>Act. Start · Days · End</small></span><i></i></button><div class="sec">Print Layout</div><div class="fl2"><div><label for="paper">Paper Size</label><select id="paper">${[
     ["legal", "Legal"],
     ["letter", "Letter"],
@@ -1197,9 +1201,12 @@ document.addEventListener("drop", (e) => {
     p = cur();
   if (!c || !p) return;
   e.preventDefault();
-  const t = p.tasks.find((x) => x.id === e.dataTransfer.getData("text/plain"));
+  moveTask(p, e.dataTransfer.getData("text/plain"), c.dataset.drop);
+});
+/* Move a task to a board column (drag-and-drop, or the "Move to" menu on touch screens) */
+function moveTask(p, id, k) {
+  const t = p && p.tasks.find((x) => x.id === id);
   if (!t) return;
-  const k = c.dataset.drop;
   if (k === "Completed") t.pct = 100;
   else if (k === "In Progress") t.pct = t.pct > 0 && t.pct < 100 ? t.pct : 50;
   else {
@@ -1210,6 +1217,10 @@ document.addEventListener("drop", (e) => {
   autoStatus(p);
   save();
   render();
+}
+document.addEventListener("change", (e) => {
+  const m = e.target.closest && e.target.closest("[data-mv]");
+  if (m) moveTask(cur(), m.dataset.mv, m.value);
 });
 document.addEventListener("dragstart", (e) => {
   const c = e.target.closest && e.target.closest("[data-drag]");
@@ -1280,7 +1291,7 @@ document.addEventListener("click", (e) => {
   setTimeout(
     () =>
       keep(() => {
-        S[k] = S[k] === false;
+        S[k] = !colOn(k);
         save();
       }),
     200,
@@ -1325,6 +1336,7 @@ const cu = () => {
     _r();
     fitGW();
     navIndicator();
+    tabScroll();
     reveal();
     {
       const k = S.view + "|" + S.open,
@@ -1472,6 +1484,52 @@ document.addEventListener("click", (e) => {
   void s.getBoundingClientRect();
   s.classList.add("turn");
 });
+
+/* ---------- 9c. Mobile: slide-in sidebar, swipe gestures, scrolling tabs ---------- */
+function navToggle(open) {
+  document.body.classList.toggle("nav-open", open);
+  const b = $("#menu");
+  if (b) b.setAttribute("aria-expanded", open);
+}
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  if (!t.closest) return;
+  if (t.closest("#menu")) return navToggle(!document.body.classList.contains("nav-open"));
+  if (t.closest("#scrim")) return navToggle(false);
+  if (document.body.classList.contains("nav-open") && t.closest("aside a,#addp,.umenu .mi")) navToggle(false);
+});
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") navToggle(false);
+});
+addEventListener("resize", () => {
+  if (innerWidth > 800) navToggle(false);
+});
+let _tx = null;
+document.addEventListener(
+  "touchstart",
+  (e) => {
+    _tx = e.touches[0].clientX;
+  },
+  { passive: true },
+);
+document.addEventListener(
+  "touchend",
+  (e) => {
+    if (_tx === null || innerWidth > 800) return;
+    const dx = e.changedTouches[0].clientX - _tx,
+      open = document.body.classList.contains("nav-open");
+    if (open && dx < -70) navToggle(false);
+    else if (!open && _tx < 22 && dx > 80) navToggle(true);
+    _tx = null;
+  },
+  { passive: true },
+);
+function tabScroll() {
+  const on = $(".tabs a.on"),
+    bar = on && on.parentElement;
+  if (bar && bar.scrollWidth > bar.clientWidth)
+    bar.scrollTo({ left: on.offsetLeft - 24, behavior: "smooth" });
+}
 
 /* ======================================================================
    10. PRINT ENGINE
