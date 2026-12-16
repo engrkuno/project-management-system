@@ -25,7 +25,6 @@
  *   20 · Dashboard layout: soft rounded cards, pastel focus cards, rings, paired bars
  *   21 · Micro-interactions
  *   22 · Mobile: slide-in sidebar, touch targets, phone layouts
- *   23 · Gantt that adapts to the project length (weekly / monthly, always fits the page)
  */
 
 /* ======================================================================
@@ -4390,30 +4389,4 @@ select {
   .rpt .rg2.rg73 .dnt {
     width: 80px;
   }
-}
-
-/* ======================================================================
-   23 · Gantt that adapts to the project length (weekly / monthly, always fits the page)
-   ====================================================================== */
-.lane {
-  background-image: none;
-}
-.gx {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-left: 1px solid var(--bd);
-  pointer-events: none;
-}
-.wk {
-  overflow: hidden;
-  white-space: nowrap;
-}
-.bar {
-  min-width: 3px;
-}
-.lg .scn {
-  margin-left: auto;
-  color: var(--mu);
-  font-size: 12px;
 }
