@@ -6,8 +6,11 @@
  *   3. Planner               day columns + waiting list, drag a task to a day to schedule it
  *   4. Task drawer           details, subtasks, description, comments
  *   5. Add New               new task dialog and the "+ Add New" menu
- *   6. Notifications         the bell in the top bar
+ *   6. Notifications         the bell in the top bar (saved notifications + your due/overdue tasks)
  *   7. Events                one delegated listener per event type
+ *
+ * The project page's Board tab uses wxBoard() below, so there is only one Kanban in the app.
+ * The team list (window.TFX) and notification storage live in auth.js.
  *
  * New task fields (type, priority, estimate, description, subtasks, comments, waiting-list flag) are stored
  * in the task's `extra` JSON, so no database change is needed.
@@ -64,14 +67,49 @@ const wxAgo = (ts) => {
 };
 const wxToast = (m) => (window.toast ? window.toast(m) : 0);
 const wxEdit = () => !document.body.classList.contains("ro");
+/* <option>s for an assignee <select>: real team members (with designation / department),
+   falling back to names already used on tasks when the team list is not available */
+function assignOpts(cur, short) {
+  const dir = (window.TFX && TFX.dir) || [],
+    base = dir.length
+      ? dir
+      : [...new Set(wxAll().map((x) => x.t.asg).filter(Boolean))].sort().map((n) => ({ full_name: n })),
+    c = (cur || "").trim().toLowerCase(),
+    seen = new Set();
+  let h = '<option value="">Unassigned</option>';
+  base.forEach((u) => {
+    const n = u.full_name || u.email;
+    if (!n || seen.has(n.toLowerCase())) return;
+    seen.add(n.toLowerCase());
+    const sub = short ? "" : [u.designation, u.department].filter(Boolean).join(" · ");
+    h += `<option value="${esc(n)}"${n.toLowerCase() === c ? " selected" : ""}>${esc(n)}${sub ? " — " + esc(sub) : ""}</option>`;
+  });
+  if (c && !seen.has(c)) h += `<option value="${esc(cur)}" selected>${esc(cur)} (not in team)</option>`;
+  return h;
+}
+const wxMe = () => (window.meName && window.meName()) || "";
+/* tell people when a task is assigned to them or when someone comments on their task */
+function tfAssigned(p, t, old) {
+  const to = (t.asg || "").trim();
+  if (to && to !== (old || "").trim() && to !== wxMe() && window.TFX)
+    TFX.notify(to, "assigned", p, t, `${wxMe() || "Someone"} assigned you this task.`);
+}
+function tfCommented(p, t, txt) {
+  if (!window.TFX) return;
+  const who = new Set([t.asg, ...(t.cm || []).map((c) => c.by)].map((x) => (x || "").trim()).filter(Boolean));
+  who.delete(wxMe());
+  who.forEach((n) => TFX.notify(n, "comment", p, t, `${wxMe() || "Someone"}: ${txt.slice(0, 160)}`));
+}
 function wxList() {
   const f = S.tf || {},
-    me = ((window.meName && window.meName()) || "").toLowerCase();
+    me = wxMe().toLowerCase(),
+    q = (f.q || "").trim().toLowerCase();
   return wxAll().filter(
     ({ p, t }) =>
       (!f.as || (t.asg || "") === f.as) &&
       (!f.pj || p.id === f.pj) &&
-      (!f.mine || (me && (t.asg || "").toLowerCase() === me)),
+      (!f.mine || (me && (t.asg || "").toLowerCase() === me)) &&
+      (!q || [t.name, t.type, t.asg, p.name].some((v) => (v || "").toLowerCase().includes(q))),
   );
 }
 
@@ -87,8 +125,8 @@ function wxBar(kind) {
           .filter(Boolean),
       ),
     ].sort(),
-    sel = (k, v, opts) =>
-      `<select data-wxs="${k}">${opts.map(([val, l]) => `<option value="${esc(val)}"${v === val ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    sel = (k, v, opts, label) =>
+      `<select data-wxs="${k}"${label ? ` aria-label="${label}"` : ""}>${opts.map(([val, l]) => `<option value="${esc(val)}"${v === val ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   const left =
     kind === "tasks"
       ? `<div class="wx-seg" role="group"><button data-wx="tv" data-v="table" class="${S.tv !== "kanban" ? "on" : ""}">Table View</button><button data-wx="tv" data-v="kanban" class="${S.tv === "kanban" ? "on" : ""}">Kanban Board</button></div>`
@@ -105,8 +143,9 @@ function wxBar(kind) {
        ])}</label>`
      : ""
  }
- <label>Assignee${sel("as", f.as || "", [["", "Everyone"], ...names.map((n) => [n, n])])}</label>
- <label>Project${sel("pj", f.pj || "", [["", "All Projects"], ...S.projects.map((p) => [p.id, p.name])])}</label>
+ <input type="search" class="wx-q" data-wxq value="${esc(f.q || "")}" placeholder="Search tasks…" aria-label="Search tasks" maxlength="80">
+ ${sel("as", f.as || "", [["", "Everyone"], ...names.map((n) => [n, n])], "Filter by assignee")}
+ ${sel("pj", f.pj || "", [["", "All Projects"], ...S.projects.map((p) => [p.id, p.name])], "Filter by project")}
  <button class="btn wx-mine${f.mine ? " on" : ""}" data-wx="mine">My Tasks</button></div>`;
 }
 const wxChip = (t) =>
@@ -161,11 +200,18 @@ const wxCard = ({ p, t }, planner) => {
   const done = t.pct >= 100;
   return `<div class="wx-card${done ? " done" : ""}" draggable="true" data-kt="${t.id}" data-wx="open" data-id="${t.id}" style="--c:${typeCol(t)}">${av(t.asg)}<div class="wx-cb2"><b>${esc(t.name)}</b>${t.type ? wxChip(t) : ""}<small>${planner ? (fmtH(t.est) ? fmtH(t.est) + " | " : "") + dueTxt(t) : esc(p.name) + " · " + dueTxt(t)}</small>${wxCnt(t)}</div><select class="mv" data-wxmv="${t.id}" aria-label="Move task to">${TSTAT.map(([k]) => `<option${k === wxStat(t) ? " selected" : ""}>${k}</option>`).join("")}</select></div>`;
 };
-function wxKanban(list) {
+function wxKanban(list, inProject) {
   return `<div class="wx-kan">${TSTAT.map(([k, f]) => {
     const cs = list.filter((x) => f(x.t));
-    return `<div class="wx-col" data-kcol="${k}"><div class="wx-ch"><b>${k}</b><span class="wx-n">${cs.length}</span></div><div class="wx-cbd">${cs.map((x) => wxCard(x)).join("") || '<p class="wx-empty">No tasks</p>'}</div></div>`;
+    return `<div class="wx-col" data-kcol="${k}"><div class="wx-ch"><b>${k}</b><span class="wx-n">${cs.length}</span></div><div class="wx-cbd">${cs.map((x) => wxCard(x, inProject)).join("") || '<p class="wx-empty">No tasks</p>'}</div></div>`;
   }).join("")}</div>`;
+}
+/* The Board tab on a project page: the same Kanban, limited to that project */
+function wxBoard(p) {
+  return `<div class="wx"><div class="wx-bar"><button class="btn p wx-add" data-wx="newtask">+ New Task</button><div class="wx-sp"></div></div>${wxKanban(
+    p.tasks.map((t) => ({ p, t })),
+    1,
+  )}</div>`;
 }
 function tasksView() {
   const list = wxList();
@@ -197,13 +243,6 @@ let DRW = null;
 function drwHtml(p, t) {
   const ro = !wxEdit(),
     dis = ro ? " disabled" : "",
-    names = [
-      ...new Set(
-        wxAll()
-          .map((x) => x.t.asg)
-          .filter(Boolean),
-      ),
-    ],
     types = [
       ...new Set(
         wxAll()
@@ -223,7 +262,7 @@ function drwHtml(p, t) {
  ${row("Start Date", `<input type="date" data-df="start" value="${t.start}"${dis}>`)}
  ${row("Duration (Days)", `<input type="number" min="1" data-df="days" value="${t.days}"${dis}>`)}
  ${row("Due Date", `<span class="${end(t) < TD && t.pct < 100 ? "od" : ""}">${fd(end(t))} · ${dueTxt(t)}</span>`)}
- ${row("Responsible", `<input data-df="asg" list="wx-names" value="${esc(t.asg || "")}" placeholder="Assign…"${dis}><datalist id="wx-names">${names.map((x) => `<option>${esc(x)}`).join("")}</datalist>`)}
+ ${row("Responsible", `<select data-df="asg"${dis}>${assignOpts(t.asg)}</select>`)}
  ${row("Estimate (Hours)", `<input type="number" min="0" step="0.25" data-df="est" value="${t.est || ""}"${dis}>`)}
  ${row("Progress (%)", `<input type="number" min="0" max="100" data-df="pct" value="${t.pct}"${dis}>`)}
  ${row("Waiting List", `<label class="wx-sw"><input type="checkbox" data-df="wait"${t.wait ? " checked" : ""}${dis}> Plan later</label>`)}</div>
@@ -271,7 +310,8 @@ function drwRefresh(keepFocus) {
 function drwSet(k, v) {
   const f = wxFind(DRW);
   if (!f || !wxEdit()) return;
-  const { p, t } = f;
+  const { p, t } = f,
+    oldAsg = t.asg;
   if (k === "status") return (moveTask(p, t.id, v), drwRefresh());
   if (k === "name") t.name = v.trim() || t.name;
   else if (k === "start" && v) {
@@ -283,6 +323,7 @@ function drwSet(k, v) {
   else if (k === "wait") t.wait = !!v;
   else if (["type", "asg", "desc"].includes(k)) t[k] = v.trim ? (k === "desc" ? v : v.trim()) : v;
   else if (k === "prio") t.prio = v;
+  if (k === "asg") tfAssigned(p, t, oldAsg);
   autoStatus(p);
   save();
   render();
@@ -309,15 +350,7 @@ function newTaskDlg(opts = {}) {
  <label>Project<select id="nt_p">${S.projects.map((p) => `<option value="${p.id}"${p.id === pj ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
  <label>Phase<select id="nt_h"></select></label>
  <label>Task Name<input id="nt_n" maxlength="200" placeholder="What needs to be done?"></label>
- <label>Responsible<input id="nt_a" list="nt_al" placeholder="Assign…"><datalist id="nt_al">${[
-   ...new Set(
-     wxAll()
-       .map((x) => x.t.asg)
-       .filter(Boolean),
-   ),
- ]
-   .map((x) => `<option>${esc(x)}`)
-   .join("")}</datalist></label>
+ <label>Responsible<select id="nt_a">${assignOpts("")}</select></label>
  <div class="wx-g2"><label>Start Date<input id="nt_s" type="date" value="${opts.date || TD}"></label><label>Duration (Days)<input id="nt_d" type="number" min="1" value="1"></label></div>
  <div class="wx-g2"><label>Estimate (Hours)<input id="nt_e" type="number" min="0" step="0.25"></label><label>Priority<select id="nt_pr">${PRIOS.map((k) => `<option${k === "Normal" ? " selected" : ""}>${k}</option>`).join("")}</select></label></div>
  <label>Type<input id="nt_t" placeholder="e.g. Design, Operational"></label>
@@ -354,6 +387,7 @@ function newTaskDlg(opts = {}) {
     if (q("#nt_t").value.trim()) t.type = q("#nt_t").value.trim();
     if (q("#nt_w").checked) t.wait = true;
     p.tasks.push(t);
+    tfAssigned(p, t, "");
     autoStatus(p);
     save();
     o.remove();
@@ -376,29 +410,48 @@ function addMenu(btn) {
 /* ======================================================================
    6. NOTIFICATIONS (bell)
    ====================================================================== */
+/* Your own open tasks that are overdue or due today (when nobody is signed in, every open task) */
 function bellItems() {
+  const me = wxMe().toLowerCase();
   return wxAll()
-    .filter(({ t }) => t.pct < 100 && end(t) <= TD)
+    .filter(({ t }) => t.pct < 100 && end(t) <= TD && (!me || (t.asg || "").toLowerCase() === me))
     .sort((a, b) => (end(a.t) < end(b.t) ? -1 : 1));
 }
+const bellNotes = () => (window.TFX && TFX.notes) || [];
 function tasksHook() {
   const b = document.getElementById("bellb"),
-    n = bellItems().length;
+    n = bellItems().length + (window.TFX ? TFX.unread() : 0);
   if (b) {
     b.textContent = n > 99 ? "99+" : n;
     b.hidden = !n;
   }
+  const m = document.getElementById("bellp");
+  if (m) bellPop(document.getElementById("bell"), 1);
 }
-function bellPop(btn) {
+const NKIND = { assigned: "Assigned to you", comment: "New comment" };
+function bellPop(btn, refresh) {
   const old = document.getElementById("bellp");
-  if (old) return old.remove();
-  const it = bellItems().slice(0, 8),
+  if (old) {
+    old.remove();
+    if (!refresh) return;
+  }
+  const notes = bellNotes().slice(0, 12),
+    due = bellItems().slice(0, 8),
+    unread = notes.some((n) => !n.read),
     m = document.createElement("div"),
     r = btn.getBoundingClientRect();
   m.id = "bellp";
   m.className = "umenu";
-  m.style.cssText = `right:${Math.max(8, innerWidth - r.right)}px;top:${r.bottom + 8}px;bottom:auto;left:auto;width:min(340px,calc(100vw - 16px))`;
-  m.innerHTML = `<div class="uh"><b>Notifications</b></div>${it.map(({ p, t }) => `<button class="mi wx-nt" data-wx="open" data-id="${t.id}"><span><b>${esc(t.name)}</b><small>${esc(p.name)} · ${dueTxt(t)}</small></span></button>`).join("") || '<p class="wx-empty">You are all caught up.</p>'}`;
+  m.style.cssText = `right:${Math.max(8, innerWidth - r.right)}px;top:${r.bottom + 8}px;bottom:auto;left:auto;width:min(360px,calc(100vw - 16px))`;
+  const nrow = (n) =>
+    `<button class="mi wx-nt${n.read ? "" : " unread"}" data-wx="note" data-n="${esc(n.id)}" data-id="${esc(n.task_id)}"><span><b>${esc(n.title)}</b><small>${esc(NKIND[n.kind] || "Update")} · ${wxAgo(n.created_at)}${n.body ? "<br>" + esc(n.body) : ""}</small></span></button>`,
+    drow = ({ p, t }) =>
+      `<button class="mi wx-nt" data-wx="open" data-id="${t.id}"><span><b>${esc(t.name)}</b><small>${esc(p.name)} · ${dueTxt(t)}</small></span></button>`;
+  m.innerHTML = `<div class="uh wx-nh"><b>Notifications</b>${unread ? '<button class="wx-lnk" data-wx="readall">Mark all read</button>' : ""}</div>${
+    notes.length ? notes.map(nrow).join("") : ""
+  }${due.length ? `<div class="wx-ns">Due &amp; overdue</div>${due.map(drow).join("")}` : ""}${
+    notes.length || due.length ? "" : '<p class="wx-empty">You are all caught up.</p>'
+  }`;
   document.body.appendChild(m);
 }
 
@@ -426,6 +479,16 @@ document.addEventListener("click", (e) => {
     if (f && wxEdit()) moveTask(f.p, id, f.t.pct >= 100 ? "New Task" : "Completed");
     return;
   }
+  if (a === "readall") {
+    if (window.TFX) TFX.markRead("all");
+    return;
+  }
+  if (a === "note") {
+    if (window.TFX) TFX.markRead([x.dataset.n]);
+    const m = document.getElementById("bellp");
+    if (m) m.remove();
+    return wxFind(id) ? openTask(id) : wxToast("That task no longer exists.");
+  }
   if (a === "open") {
     if (e.target.closest("select,input,button.wx-ck")) return;
     const m = document.getElementById("bellp");
@@ -451,11 +514,13 @@ document.addEventListener("click", (e) => {
   }
   if (a === "add") return addMenu(x);
   if (a === "newtask") {
-    document.getElementById("wxm").remove();
+    const mm = document.getElementById("wxm");
+    if (mm) mm.remove();
     return newTaskDlg({ date: S.view === "planner" ? S.pd || TD : TD, wait: false });
   }
   if (a === "newproj") {
-    document.getElementById("wxm").remove();
+    const mm = document.getElementById("wxm");
+    if (mm) mm.remove();
     return document.getElementById("newb").click();
   }
   if (a === "addw") return newTaskDlg({ wait: true });
@@ -497,10 +562,12 @@ function sendCm() {
   const f = wxFind(DRW),
     i = document.querySelector('#wxd [data-df="cm"]');
   if (!f || !i || !i.value.trim() || !wxEdit()) return;
+  const txt = i.value.trim();
+  tfCommented(f.p, f.t, txt);
   (f.t.cm = f.t.cm || []).push({
-    by: (window.meName && window.meName()) || "You",
+    by: wxMe() || "You",
     at: new Date().toISOString(),
-    txt: i.value.trim(),
+    txt,
   });
   save();
   render();
@@ -590,4 +657,20 @@ document.addEventListener("drop", (e) => {
   autoStatus(f.p);
   save();
   render();
+});
+/* quick search: filter as you type, keep the cursor in the box */
+let wxQt;
+document.addEventListener("input", (e) => {
+  if (!e.target.matches || !e.target.matches("[data-wxq]")) return;
+  const v = e.target.value;
+  clearTimeout(wxQt);
+  wxQt = setTimeout(() => {
+    S.tf = { ...(S.tf || {}), q: v };
+    render();
+    const i = document.querySelector("[data-wxq]");
+    if (i) {
+      i.focus();
+      i.setSelectionRange(v.length, v.length);
+    }
+  }, 150);
 });
