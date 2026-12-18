@@ -6,7 +6,7 @@
  *   3. State & storage           app state (S), localStorage cache, data clean-up
  *   4. Project logic             progress, status, schedule maths, project factory
  *   5. Views                     5.1 Dashboard      5.2 Projects list   5.3 Overview tab
- *                                5.4 Board tab      5.5 Gantt & Tasks   5.6 Schedule metrics
+ *                                5.4 (Board tab → tasks.js)  5.5 Gantt & Tasks   5.6 Schedule metrics
  *                                5.7 Summary report (details, filters, charts) 5.8 Report tab
  *                                5.9 Project page + Gantt toolbar
  *   6. Rendering                 render(), sidebar, keeping scroll/focus on edits
@@ -394,39 +394,6 @@ function overview(p) {
 }
 /* ---------- 5.4 Board tab ---------- */
 
-function board(p) {
-  const dl = (t) => {
-      if (t.pct >= 100) return "Done · " + fd(end(t));
-      if (t.pct === 0 && t.start > TD) return "Starts " + fd(t.start);
-      const d = diff(TD, end(t));
-      return d < 0
-        ? `<span class="od">${-d} day${d < -1 ? "s" : ""} overdue</span>`
-        : d === 0
-          ? "Due Today"
-          : d === 1
-            ? "Due Tomorrow"
-            : d + " days left";
-    },
-    cols = [
-      ["New Task", (t) => t.pct === 0 && t.start <= TD],
-      ["Scheduled", (t) => t.pct === 0 && t.start > TD],
-      ["In Progress", (t) => t.pct > 0 && t.pct < 100],
-      ["Completed", (t) => t.pct >= 100],
-    ];
-  return `<div class="kb">${cols
-    .map(([c, f]) => {
-      const ts = p.tasks.filter(f);
-      return `<div class="kc" data-drop="${c}"><h4>${c}<span>${ts.length}</span></h4>${
-        ts
-          .map((t) => {
-            const ph = p.phases.find((x) => x.id === t.ph);
-            return `<div class="kd${t.pct >= 100 ? " dn" : ""}" draggable="true" data-drag="${t.id}" style="--cc:${ph ? ph.color : "var(--ac)"}"><div class="kt">${av(t.asg)}<b>${esc(t.name)}</b></div>${ph && t.pct < 100 ? `<span class="tag">${esc(ph.name)}</span>` : ""}<div class="kf"><span>${dl(t)}</span><span>${t.pct > 0 ? "✓ " + t.pct + "%" : ""}</span></div><select class="mv" data-mv="${t.id}" aria-label="Move task to">${cols.map(([o]) => `<option${o === c ? " selected" : ""}>${o}</option>`).join("")}</select></div>`;
-          })
-          .join("") || '<p class="sub ke">No tasks</p>'
-      }</div>`;
-    })
-    .join("")}</div>`;
-}
 /* ---------- 5.5 Gantt & Tasks tab ---------- */
 
 const vc = (t) => {
@@ -460,8 +427,7 @@ function gantt(p) {
     FW = innerWidth <= 700 ? 190 : 340,
     LW = 246 + FW + (PL ? 286 : 0) + (AC ? 338 : 0),
     n = diff(rs, addD(b0, 7)) + 1,
-    tw = n * DW,
-    names = [...new Set(S.projects.flatMap((x) => x.tasks.map((t) => t.asg)).filter(Boolean))];
+    tw = n * DW;
   let wk = "";
   for (let i = 0; i < n; i += 7)
     wk += `<div class="wk" style="left:${i * DW}px;width:${7 * DW}px">${new Date(P(addD(rs, i))).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</div>`;
@@ -486,11 +452,11 @@ function gantt(p) {
     }
     rows += `<tr class="ph" data-ph="${ph.id}"><td class="s"><span class="dg" draggable="true" data-dp="${ph.id}" title="Drag to reorder phase">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}</span><input class="pn" data-phf="${ph.id}" value="${esc(ph.name)}"><span class="pp">${g}%</span><button class="dl" data-rmph="${ph.id}" title="Delete phase">✕</button></td>${"<td></td>".repeat(3 + (PL ? 3 : 0) + (AC ? 3 : 0))}<td class="tl"><div class="lane">${sb}${tl}</div></td></tr>`;
     ts.forEach((t, ti) => {
-      rows += `<tr data-t="${t.id}"><td class="s"><span class="dg" draggable="true" data-dt="${t.id}" title="Drag to reorder task">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}.${ti + 1}</span><input class="tn" data-f="name" value="${esc(t.name)}"></td><td><input data-f="asg" list="nm" value="${esc(t.asg)}" placeholder="Assign…"></td>${PL ? vc(t) : ""}${AC ? `<td><input type="date" data-f="start" value="${t.start}"></td><td><input type="number" min="1" data-f="days" value="${t.days}"></td><td><input type="date" data-f="end" value="${end(t)}"></td>` : ""}<td><input type="number" min="0" max="100" data-f="pct" value="${t.pct}"></td><td><button class="dl" data-rm="${t.id}" title="Remove">✕</button></td><td class="tl"><div class="lane">${bars(t, ph, rs, PL)}${tl}</div></td></tr>`;
+      rows += `<tr data-t="${t.id}"><td class="s"><span class="dg" draggable="true" data-dt="${t.id}" title="Drag to reorder task">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}.${ti + 1}</span><input class="tn" data-f="name" value="${esc(t.name)}"></td><td><select data-f="asg" aria-label="Assigned to">${assignOpts(t.asg, 1)}</select></td>${PL ? vc(t) : ""}${AC ? `<td><input type="date" data-f="start" value="${t.start}"></td><td><input type="number" min="1" data-f="days" value="${t.days}"></td><td><input type="date" data-f="end" value="${end(t)}"></td>` : ""}<td><input type="number" min="0" max="100" data-f="pct" value="${t.pct}"></td><td><button class="dl" data-rm="${t.id}" title="Remove">✕</button></td><td class="tl"><div class="lane">${bars(t, ph, rs, PL)}${tl}</div></td></tr>`;
     });
     rows += `<tr class="addr" data-adds="${ph.id}"><td class="s"><button class="add" data-add="${ph.id}">+ Add Task</button></td>${"<td></td>".repeat(3 + (PL ? 3 : 0) + (AC ? 3 : 0))}<td class="tl"><div class="lane">${tl}</div></td></tr>`;
   });
-  return `<div class="phd"><div class="pt"><h2>${esc(p.name)}</h2><span class="ps">Project Schedule<span class="pgn"></span></span></div><dl class="pm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Due</dt><dd>${fd(span(p)[1])}</dd></div><div><dt>Progress</dt><dd class="pgr"><span class="pbx"><i style="width:${prog(p)}%"></i></span>${prog(p)}%</dd></div><div><dt>Printed</dt><dd>${fd(TD)}</dd></div></dl></div><div class="lg"><span><i style="background:var(--ac)"></i>Actual</span><span><i class="g"></i>Planned Baseline</span><span><i style="background:#dc2626"></i>Beyond Planned End</span><span><i style="background:#dc2626;width:2px;height:12px;border-radius:0"></i>Today</span></div><datalist id="nm">${names.map((v) => `<option>${esc(v)}`).join("")}</datalist>
+  return `<div class="phd"><div class="pt"><h2>${esc(p.name)}</h2><span class="ps">Project Schedule<span class="pgn"></span></span></div><dl class="pm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Due</dt><dd>${fd(span(p)[1])}</dd></div><div><dt>Progress</dt><dd class="pgr"><span class="pbx"><i style="width:${prog(p)}%"></i></span>${prog(p)}%</dd></div><div><dt>Printed</dt><dd>${fd(TD)}</dd></div></dl></div><div class="lg"><span><i style="background:var(--ac)"></i>Actual</span><span><i class="g"></i>Planned Baseline</span><span><i style="background:#dc2626"></i>Beyond Planned End</span><span><i style="background:#dc2626;width:2px;height:12px;border-radius:0"></i>Today</span></div>
  <div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}"><table style="width:${LW + tw}px"><colgroup><col style="width:${FW}px"><col style="width:150px">${PL ? '<col style="width:130px"><col style="width:78px"><col style="width:78px">' : ""}${AC ? '<col style="width:130px"><col style="width:78px"><col style="width:130px">' : ""}<col style="width:62px"><col style="width:34px"><col style="width:${tw}px"></colgroup><thead><tr><th class="s">Task</th><th>Assigned</th>${PL ? "<th>Plan Start</th><th>Plan Days</th><th>Variance</th>" : ""}${AC ? "<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>" : ""}<th>%</th><th></th><th class="tl"><div class="tlh">${wk}${tl}</div></th></tr></thead><tbody>${rows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`;
 }
 
@@ -889,7 +855,7 @@ function detail(p) {
    .map(([k, l]) => `<a data-tab="${k}" class="${t === k ? "on" : ""}">${l}</a>`)
    .join(
      "",
-   )}</div>${t === "gantt" ? gtools() : ""}</div><div class="tc">${t === "gantt" ? gantt(p) : t === "board" ? board(p) : t === "report" ? report(p) : overview(p)}</div>`;
+   )}</div>${t === "gantt" ? gtools() : ""}</div><div class="tc">${t === "gantt" ? gantt(p) : t === "board" ? wxBoard(p) : t === "report" ? report(p) : overview(p)}</div>`;
 }
 function gtools() {
   const PL = colOn("showPlan"),
@@ -1186,7 +1152,11 @@ document.addEventListener("change", (e) => {
     else if (f === "pStart") {
       if (v) t.pStart = v;
     } else if (f === "pct") t.pct = Math.min(100, Math.max(0, parseInt(v) || 0));
-    else t[f] = v;
+    else {
+      const was = t[f];
+      t[f] = v;
+      if (f === "asg") tfAssigned(p, t, was);
+    }
     autoStatus(p);
     save();
     later();
@@ -1198,21 +1168,7 @@ document.addEventListener("input", (e) => {
     $("#pl").innerHTML = prow();
   }
 });
-document.addEventListener("dragstart", (e) => {
-  const c = e.target.closest && e.target.closest("[data-drag]");
-  if (c) e.dataTransfer.setData("text/plain", c.dataset.drag);
-});
-document.addEventListener("dragover", (e) => {
-  if (e.target.closest && e.target.closest("[data-drop]")) e.preventDefault();
-});
-document.addEventListener("drop", (e) => {
-  const c = e.target.closest && e.target.closest("[data-drop]"),
-    p = cur();
-  if (!c || !p) return;
-  e.preventDefault();
-  moveTask(p, e.dataTransfer.getData("text/plain"), c.dataset.drop);
-});
-/* Move a task to a board column (drag-and-drop, or the "Move to" menu on touch screens) */
+/* Move a task to a board column (used by the Kanban in tasks.js: drag-and-drop, or the "Move to" menu on touch screens) */
 function moveTask(p, id, k) {
   const t = p && p.tasks.find((x) => x.id === id);
   if (!t) return;
@@ -1227,27 +1183,6 @@ function moveTask(p, id, k) {
   save();
   render();
 }
-document.addEventListener("change", (e) => {
-  const m = e.target.closest && e.target.closest("[data-mv]");
-  if (m) moveTask(cur(), m.dataset.mv, m.value);
-});
-document.addEventListener("dragstart", (e) => {
-  const c = e.target.closest && e.target.closest("[data-drag]");
-  if (c) c.classList.add("drag");
-});
-document.addEventListener("dragover", (e) => {
-  const c = e.target.closest && e.target.closest("[data-drop]");
-  document.querySelectorAll(".kc.over").forEach((x) => {
-    if (x !== c) x.classList.remove("over");
-  });
-  if (c) c.classList.add("over");
-});
-document.addEventListener("dragend", () =>
-  document.querySelectorAll(".drag,.over").forEach((x) => x.classList.remove("drag", "over")),
-);
-document.addEventListener("drop", () =>
-  document.querySelectorAll(".over").forEach((x) => x.classList.remove("over")),
-);
 /* ======================================================================
    8. GANTT SETTINGS POPOVER
    ====================================================================== */
