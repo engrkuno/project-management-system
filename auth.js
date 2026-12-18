@@ -192,6 +192,9 @@
     }
     LS.set("taskflow", JSON.stringify(S));
     await loadTpls();
+    await Promise.all([loadDirectory(), loadNotes()]);
+    subscribeNotes();
+    setInterval(loadNotes, CFG.pollMs);
     document.body.classList.remove("locked");
     document.body.classList.toggle("ro", !canEdit());
     userBox();
@@ -780,7 +783,7 @@
     o.querySelector("#dc").onclick = () => o.remove();
     const { data, error } = await sb
         .from("taskflow_profiles")
-        .select("id,email,full_name,role,active,avatar,last_seen")
+        .select("id,email,full_name,role,active,avatar,last_seen,department,designation")
         .order("email"),
       box = o.querySelector("#tl");
     if (error || !data) return (box.textContent = "Could not load users.");
@@ -790,10 +793,14 @@
             .map((r) => `<option value="${r}"${u.role === r ? " selected" : ""}>${h(ROLE[r])}</option>`)
             .join("")}</select>`
         : `<span class="rtag">${h(ROLE[u.role])}</span>`;
-    box.innerHTML = `<table><thead><tr><th>User</th><th>Status</th><th>Role</th>${adm ? '<th class="tac">Active</th>' : ""}</tr></thead><tbody>${data
+    const orgCell = (u) =>
+      adm
+        ? `<input class="tdep" maxlength="80" placeholder="Department" aria-label="Department" value="${h(u.department || "")}"><input class="tdes" maxlength="80" placeholder="Designation" aria-label="Designation" value="${h(u.designation || "")}">`
+        : `<span class="tdo">${h(u.designation || "—")}</span><small>${h(u.department || "")}</small>`;
+    box.innerHTML = `<table><thead><tr><th>User</th><th>Status</th><th>Department / Designation</th><th>Role</th>${adm ? '<th class="tac">Active</th>' : ""}</tr></thead><tbody>${data
       .map(
         (u) =>
-          `<tr data-u="${h(u.id)}" data-seen="${h(u.last_seen || "")}"><td><div class="tu"><span class="pwrap" data-on="0">${ava(u, "md")}<i class="pdot"></i></span><div class="tun"><b>${h(u.full_name || "")}</b><span>${h(u.email)}</span></div></div></td><td class="tst"></td><td>${roleCell(u)}</td>${adm ? `<td class="tac"><input type="checkbox" class="tg" aria-label="Active" ${u.active ? "checked" : ""} ${u.id === ME.id ? "disabled" : ""}></td>` : ""}</tr>`,
+          `<tr data-u="${h(u.id)}" data-seen="${h(u.last_seen || "")}"><td><div class="tu"><span class="pwrap" data-on="0">${ava(u, "md")}<i class="pdot"></i></span><div class="tun"><b>${h(u.full_name || "")}</b><span>${h(u.email)}</span></div></div></td><td class="tst"></td><td class="tdp">${orgCell(u)}</td><td>${roleCell(u)}</td>${adm ? `<td class="tac"><input type="checkbox" class="tg" aria-label="Active" ${u.active ? "checked" : ""} ${u.id === ME.id ? "disabled" : ""}></td>` : ""}</tr>`,
       )
       .join("")}</tbody></table>`;
     paintOnline();
@@ -804,21 +811,34 @@
       if (!tr) return;
       const id = tr.dataset.u,
         sel = tr.querySelector("select"),
-        chk = tr.querySelector("input"),
+        chk = tr.querySelector(".tg"),
+        dep = tr.querySelector(".tdep"),
+        des = tr.querySelector(".tdes"),
         prev = data.find((u) => u.id === id),
         role = sel.value;
-      const { error } = await sb.from("taskflow_profiles").update({ role, active: chk.checked }).eq("id", id);
+      const { error } = await sb.rpc("tf_admin_set_profile", {
+        p_user_id: id,
+        p_role: role,
+        p_active: chk.checked,
+        p_department: dep.value,
+        p_designation: des.value,
+      });
       if (error) {
         sel.value = prev.role;
         chk.checked = prev.active;
+        dep.value = prev.department || "";
+        des.value = prev.designation || "";
         return toast(
-          /administrator/i.test(error.message || "")
+          /at least one/i.test(error.message || "")
             ? "At least one active administrator is required."
             : "Could not update that user.",
         );
       }
       prev.role = role;
       prev.active = chk.checked;
+      prev.department = dep.value.trim();
+      prev.designation = des.value.trim();
+      loadDirectory().then(TFX.onChange);
       if (id === ME.id) {
         ME = { ...ME, role };
         userBox();
@@ -850,6 +870,66 @@
       setTimeout(() => o.remove(), 900);
     };
   }
+
+  /* ---------- 9b. Team list and notifications (used by tasks.js through window.TFX) ---------- */
+  const TFX = (window.TFX = { dir: [], notes: [], onChange: () => {} });
+  TFX.member = (name) => {
+    const n = (name || "").trim().toLowerCase();
+    return n ? TFX.dir.find((u) => (u.full_name || "").toLowerCase() === n || (u.email || "").toLowerCase() === n) : null;
+  };
+  TFX.unread = () => TFX.notes.filter((n) => !n.read).length;
+  async function loadDirectory() {
+    const { data, error } = await sb.rpc("tf_user_directory");
+    TFX.dir = !error && Array.isArray(data) ? data : [];
+  }
+  async function loadNotes() {
+    if (!ME) return;
+    const { data, error } = await sb
+      .from("taskflow_notifications")
+      .select("id,kind,project_id,task_id,title,body,read,created_at")
+      .eq("user_id", ME.id)
+      .order("created_at", { ascending: false })
+      .limit(40);
+    if (error || !data) return; // table not installed yet: the bell still shows due tasks
+    TFX.notes = data;
+    TFX.onChange();
+  }
+  /* Notifying is best-effort: a failure must never block the edit that caused it. */
+  TFX.notify = async (toName, kind, p, t, body) => {
+    const u = TFX.member(toName);
+    if (!ME || !u || u.id === ME.id) return;
+    try {
+      await sb.from("taskflow_notifications").insert({
+        user_id: u.id,
+        actor_id: ME.id,
+        kind,
+        project_id: String(p.id).slice(0, 64),
+        task_id: String(t.id).slice(0, 64),
+        title: String(t.name || "").slice(0, 300),
+        body: String(body || "").slice(0, 500),
+      });
+    } catch (e) {}
+  };
+  TFX.markRead = async (ids) => {
+    const list = TFX.notes.filter((n) => !n.read && (ids === "all" || ids.includes(n.id)));
+    if (!list.length) return;
+    list.forEach((n) => (n.read = true));
+    TFX.onChange();
+    try {
+      await sb.from("taskflow_notifications").update({ read: true }).in("id", list.map((n) => n.id));
+    } catch (e) {}
+  };
+  function subscribeNotes() {
+    if (!sb.channel) return;
+    sb.channel("tf-notes")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "taskflow_notifications", filter: `user_id=eq.${ME.id}` },
+        loadNotes,
+      )
+      .subscribe();
+  }
+  TFX.onChange = () => window.tasksHook && window.tasksHook();
 
   /* tasks.js uses these two */
   window.toast = toast;
