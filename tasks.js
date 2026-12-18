@@ -185,7 +185,7 @@ function plannerView() {
     const cs = list.filter(({ t }) => !t.wait && t.start === d),
       tot = cs.reduce((a, { t }) => a + (+t.est || 0), 0),
       dn = new Date(P(d));
-    return `<div class="wx-day${d === TD ? " today" : ""}" data-day="${d}"><div class="wx-dh"><b>${+d.slice(8)} ${dn.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })}</b><span>${tot ? fmtHM(tot) : "0m"}</span></div><div class="wx-cbd">${cs.map((x) => wxCard(x, 1)).join("") || '<p class="wx-empty">No tasks</p>'}</div></div>`;
+    return `<div class="wx-day${d === TD ? " is-today" : ""}" data-day="${d}"><div class="wx-dh"><b>${+d.slice(8)} ${dn.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })}</b><span>${tot ? fmtHM(tot) : "0m"}</span></div><div class="wx-cbd">${cs.map((x) => wxCard(x, 1)).join("") || '<p class="wx-empty">No tasks</p>'}</div></div>`;
   };
   return `<div class="wx">${wxBar("planner")}<div class="wx-month">${month}</div><div class="wx-pln"><div class="wx-days">${days.map(col).join("")}</div><div class="wx-wait" data-wait="1"><div class="wx-dh"><b>Waiting list <span class="wx-n">${wait.length}</span></b><button class="wx-pl" data-wx="addw" aria-label="Add to waiting list">+</button></div><div class="wx-cbd">${wait.map((x) => wxCard(x, 1)).join("") || '<p class="wx-empty">Drop tasks here to plan them later</p>'}</div></div></div></div>`;
 }
