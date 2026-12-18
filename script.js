@@ -10,6 +10,7 @@
  *                                5.7 Summary report (details, filters, charts) 5.8 Report tab
  *                                5.9 Project page + Gantt toolbar
  *   6. Rendering                 render(), sidebar, keeping scroll/focus on edits
+ *                                (My Work and Planner views live in tasks.js)
  *   7. Events                    clicks, typing, changes, board drag-and-drop, theme
  *   8. Gantt Settings popover
  *   9. Motion                    view/tab transitions, tab indicator, KPI count-up, micro-interactions,
@@ -54,7 +55,8 @@ let TPLS = [];
    Dates, DOM shortcuts, escaping, formatting.
    ====================================================================== */
 
-const DAY = 864e5,
+const DW = 24,
+  DAY = 864e5,
   lcl = (d) =>
     d.getFullYear() +
     "-" +
@@ -306,7 +308,7 @@ function dash() {
       .map((w) => av(w))
       .join("")}${who.length > 4 ? `<span class="more">+${who.length - 4}</span>` : ""}</div>`;
   /* Today's Focus: the three most urgent open tasks (overdue first) as pastel cards */
-  const tints = ["#0b8bff", "#8b5cf6", "#d97706"],
+  const tints = ["#15a2fe", "#8b5cf6", "#d97706"],
     focus = [...od, ...up].slice(0, 3),
     cards = focus.length
       ? focus
@@ -431,65 +433,23 @@ const vc = (t) => {
   const v = diff(pE(t), end(t));
   return `<td><input type="date" data-f="pStart" value="${pS(t)}"></td><td><input type="number" min="1" data-f="pDays" value="${pD(t)}"></td><td class="${v > 0 ? "od" : ""}">${v > 0 ? "+" + v + "d late" : v < 0 ? Math.abs(v) + "d early" : "On Plan"}</td>`;
 };
-/* The chart adapts to the project: its length decides the column size and the label scale.
-   Every position is a percentage of the whole timeline, so the chart always fits the width of the page. */
-const pct = (d, n) => (d / n) * 100;
-const fmtD = (d, o) => new Date(P(d)).toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
-/* Weekly columns for projects shorter than about two months, monthly columns for longer ones. */
-function tscale(rs, n) {
-  const mode = n >= 60 ? "month" : "week",
-    cells = [];
-  if (mode === "week") {
-    for (let i = 0; i < n; i += 7)
-      cells.push({
-        d0: i,
-        d1: Math.min(n, i + 7),
-        label: fmtD(addD(rs, i), { month: "short", day: "numeric" }),
-      });
-  } else {
-    let d = 0;
-    while (d < n) {
-      const day = addD(rs, d),
-        y = +day.slice(0, 4),
-        m = +day.slice(5, 7),
-        d1 = Math.min(n, diff(rs, F(Date.UTC(y, m, 1))));
-      cells.push({ d0: d, d1, y, m, label: fmtD(day, { month: "short" }) });
-      d = d1;
-    }
-    /* very long projects: only name the quarter starts; show the year on January and on the first column */
-    const dense = cells.length > 14;
-    cells.forEach((c, i) => {
-      c.label =
-        dense && (c.m - 1) % 3 !== 0
-          ? ""
-          : c.label + (c.m === 1 || i === 0 ? " ’" + String(c.y).slice(2) : "");
-    });
-  }
-  return { mode, cells };
-}
-const bars = (t, ph, rs, PL, n) => {
+const bars = (t, ph, rs, PL) => {
   const e = end(t),
     pe = pE(t),
     os = pe < t.start ? t.start : addD(pe, 1),
     ov =
       e >= os
-        ? `<b class="ov" style="left:${(diff(t.start, os) / t.days) * 100}%;width:${((diff(os, e) + 1) / t.days) * 100}%"></b>`
+        ? `<b class="ov" style="left:${diff(t.start, os) * DW}px;width:${(diff(os, e) + 1) * DW}px"></b>`
         : "";
   return (
     (PL
-      ? `<div class="bar pl" title="Planned: ${fd(pS(t))} – ${fd(pe)}" style="left:${pct(diff(rs, pS(t)), n)}%;width:${pct(pD(t), n)}%"></div>`
+      ? `<div class="bar pl" title="Planned: ${fd(pS(t))} – ${fd(pe)}" style="left:${diff(rs, pS(t)) * DW}px;width:${pD(t) * DW}px"></div>`
       : "") +
-    `<div class="bar" title="${esc(t.name)}" style="left:${pct(diff(rs, t.start), n)}%;width:${pct(t.days, n)}%;background:${ph.color}"><i style="width:${t.pct}%"></i>${ov}</div>`
+    `<div class="bar" title="${esc(t.name)}" style="left:${diff(rs, t.start) * DW}px;width:${t.days * DW}px;background:${ph.color}"><i style="width:${t.pct}%"></i>${ov}</div>`
   );
 };
-/* Gantt column visibility. Until the user chooses, the Planned and Actual columns are shown only
-   when the screen is wide enough to also leave a readable timeline (so the chart fits on one screen). */
-const colOn = (k) => {
-  if (S[k] !== undefined) return S[k] !== false;
-  const avail = ($("#app") || document.body).clientWidth || innerWidth,
-    base = 246 + (innerWidth <= 700 ? 190 : 340) + 440;
-  return k === "showPlan" ? avail >= base + 286 : avail >= base + 286 + 338;
-};
+/* Gantt column visibility: on phones the planned/actual columns start hidden (until the user picks) */
+const colOn = (k) => (S[k] === undefined ? innerWidth > 700 : S[k] !== false);
 function gantt(p) {
   const [s0, e0] = span(p),
     a0 = p.tasks.reduce((m, t) => (pS(t) < m ? pS(t) : m), s0),
@@ -500,31 +460,38 @@ function gantt(p) {
     FW = innerWidth <= 700 ? 190 : 340,
     LW = 246 + FW + (PL ? 286 : 0) + (AC ? 338 : 0),
     n = diff(rs, addD(b0, 7)) + 1,
-    sc = tscale(rs, n),
+    tw = n * DW,
     names = [...new Set(S.projects.flatMap((x) => x.tasks.map((t) => t.asg)).filter(Boolean))];
-  const hdr = sc.cells
-      .map(
-        (c) => `<div class="wk" style="left:${pct(c.d0, n)}%;width:${pct(c.d1 - c.d0, n)}%">${c.label}</div>`,
-      )
-      .join(""),
-    gx = sc.cells.map((c) => `<b class="gx" style="left:${pct(c.d0, n)}%"></b>`).join(""),
-    x = diff(rs, TD),
-    tl = x >= 0 && x < n ? `<div class="today" style="left:${pct(x + 0.5, n)}%"></div>` : "",
-    blank = "<td></td>".repeat(3 + (PL ? 3 : 0) + (AC ? 3 : 0));
+  let wk = "";
+  for (let i = 0; i < n; i += 7)
+    wk += `<div class="wk" style="left:${i * DW}px;width:${7 * DW}px">${new Date(P(addD(rs, i))).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</div>`;
+  const x = diff(rs, TD),
+    tl = x >= 0 && x < n ? `<div class="today" style="left:${x * DW + DW / 2}px"></div>` : "";
   let rows = "";
   p.phases.forEach((ph, pi) => {
-    const ts = p.tasks.filter((t) => t.ph === ph.id),
-      g = ts.length
-        ? Math.round(ts.reduce((a, t) => a + t.days * t.pct, 0) / ts.reduce((a, t) => a + t.days, 0))
-        : 0;
-    rows += `<tr class="ph" data-ph="${ph.id}"><td class="s"><span class="dg" draggable="true" data-dp="${ph.id}" title="Drag to reorder phase">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}</span><input class="pn" data-phf="${ph.id}" value="${esc(ph.name)}"><span class="pp">${g}%</span><button class="dl" data-rmph="${ph.id}" title="Delete phase">✕</button></td>${blank}<td class="tl"><div class="lane">${gx}${psum(ts, ph, rs, n)}${tl}</div></td></tr>`;
+    const ts = p.tasks.filter((t) => t.ph === ph.id);
+    let sb = "",
+      g = 0;
+    if (ts.length) {
+      const s = ts.reduce((m, t) => (t.start < m ? t.start : m), ts[0].start),
+        e = ts.reduce((m, t) => (end(t) > m ? end(t) : m), end(ts[0]));
+      sb = `<div class="bar sum" style="left:${diff(rs, s) * DW}px;width:${(diff(s, e) + 1) * DW}px;background:${ph.color}"></div>`;
+      {
+        const pe = ts.reduce((m, t) => (pE(t) > m ? pE(t) : m), pE(ts[0])),
+          os = pe < s ? s : addD(pe, 1);
+        if (e >= os)
+          sb += `<div class="bar sum" style="left:${diff(rs, os) * DW}px;width:${(diff(os, e) + 1) * DW}px;background:#dc2626;opacity:1"></div>`;
+      }
+      g = Math.round(ts.reduce((a, t) => a + t.days * t.pct, 0) / ts.reduce((a, t) => a + t.days, 0));
+    }
+    rows += `<tr class="ph" data-ph="${ph.id}"><td class="s"><span class="dg" draggable="true" data-dp="${ph.id}" title="Drag to reorder phase">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}</span><input class="pn" data-phf="${ph.id}" value="${esc(ph.name)}"><span class="pp">${g}%</span><button class="dl" data-rmph="${ph.id}" title="Delete phase">✕</button></td>${"<td></td>".repeat(3 + (PL ? 3 : 0) + (AC ? 3 : 0))}<td class="tl"><div class="lane">${sb}${tl}</div></td></tr>`;
     ts.forEach((t, ti) => {
-      rows += `<tr data-t="${t.id}"><td class="s"><span class="dg" draggable="true" data-dt="${t.id}" title="Drag to reorder task">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}.${ti + 1}</span><input class="tn" data-f="name" value="${esc(t.name)}"></td><td><input data-f="asg" list="nm" value="${esc(t.asg)}" placeholder="Assign…"></td>${PL ? vc(t) : ""}${AC ? `<td><input type="date" data-f="start" value="${t.start}"></td><td><input type="number" min="1" data-f="days" value="${t.days}"></td><td><input type="date" data-f="end" value="${end(t)}"></td>` : ""}<td><input type="number" min="0" max="100" data-f="pct" value="${t.pct}"></td><td><button class="dl" data-rm="${t.id}" title="Remove">✕</button></td><td class="tl"><div class="lane">${gx}${bars(t, ph, rs, PL, n)}${tl}</div></td></tr>`;
+      rows += `<tr data-t="${t.id}"><td class="s"><span class="dg" draggable="true" data-dt="${t.id}" title="Drag to reorder task">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}.${ti + 1}</span><input class="tn" data-f="name" value="${esc(t.name)}"></td><td><input data-f="asg" list="nm" value="${esc(t.asg)}" placeholder="Assign…"></td>${PL ? vc(t) : ""}${AC ? `<td><input type="date" data-f="start" value="${t.start}"></td><td><input type="number" min="1" data-f="days" value="${t.days}"></td><td><input type="date" data-f="end" value="${end(t)}"></td>` : ""}<td><input type="number" min="0" max="100" data-f="pct" value="${t.pct}"></td><td><button class="dl" data-rm="${t.id}" title="Remove">✕</button></td><td class="tl"><div class="lane">${bars(t, ph, rs, PL)}${tl}</div></td></tr>`;
     });
-    rows += `<tr class="addr" data-adds="${ph.id}"><td class="s"><button class="add" data-add="${ph.id}">+ Add Task</button></td>${blank}<td class="tl"><div class="lane">${gx}${tl}</div></td></tr>`;
+    rows += `<tr class="addr" data-adds="${ph.id}"><td class="s"><button class="add" data-add="${ph.id}">+ Add Task</button></td>${"<td></td>".repeat(3 + (PL ? 3 : 0) + (AC ? 3 : 0))}<td class="tl"><div class="lane">${tl}</div></td></tr>`;
   });
-  return `<div class="phd"><div class="pt"><h2>${esc(p.name)}</h2><span class="ps">Project Schedule<span class="pgn"></span></span></div><dl class="pm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Due</dt><dd>${fd(span(p)[1])}</dd></div><div><dt>Progress</dt><dd class="pgr"><span class="pbx"><i style="width:${prog(p)}%"></i></span>${prog(p)}%</dd></div><div><dt>Printed</dt><dd>${fd(TD)}</dd></div></dl></div><div class="lg"><span><i style="background:var(--ac)"></i>Actual</span><span><i class="g"></i>Planned Baseline</span><span><i style="background:#dc2626"></i>Beyond Planned End</span><span><i style="background:#dc2626;width:2px;height:12px;border-radius:0"></i>Today</span><span class="scn">Scale: ${sc.mode === "month" ? "Monthly" : "Weekly"} (auto)</span></div><datalist id="nm">${names.map((v) => `<option>${esc(v)}`).join("")}</datalist>
- <div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}" data-x="${x}" data-mode="${sc.mode}" data-cols="${PL}|${AC}"><table style="width:100%;min-width:${LW + 440}px"><colgroup><col style="width:${FW}px"><col style="width:150px">${PL ? '<col style="width:130px"><col style="width:78px"><col style="width:78px">' : ""}${AC ? '<col style="width:130px"><col style="width:78px"><col style="width:130px">' : ""}<col style="width:62px"><col style="width:34px"><col></colgroup><thead><tr><th class="s">Task</th><th>Assigned</th>${PL ? "<th>Plan Start</th><th>Plan Days</th><th>Variance</th>" : ""}${AC ? "<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>" : ""}<th>%</th><th></th><th class="tl"><div class="tlh">${hdr}${tl}</div></th></tr></thead><tbody>${rows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`;
+  return `<div class="phd"><div class="pt"><h2>${esc(p.name)}</h2><span class="ps">Project Schedule<span class="pgn"></span></span></div><dl class="pm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Due</dt><dd>${fd(span(p)[1])}</dd></div><div><dt>Progress</dt><dd class="pgr"><span class="pbx"><i style="width:${prog(p)}%"></i></span>${prog(p)}%</dd></div><div><dt>Printed</dt><dd>${fd(TD)}</dd></div></dl></div><div class="lg"><span><i style="background:var(--ac)"></i>Actual</span><span><i class="g"></i>Planned Baseline</span><span><i style="background:#dc2626"></i>Beyond Planned End</span><span><i style="background:#dc2626;width:2px;height:12px;border-radius:0"></i>Today</span></div><datalist id="nm">${names.map((v) => `<option>${esc(v)}`).join("")}</datalist>
+ <div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}"><table style="width:${LW + tw}px"><colgroup><col style="width:${FW}px"><col style="width:150px">${PL ? '<col style="width:130px"><col style="width:78px"><col style="width:78px">' : ""}${AC ? '<col style="width:130px"><col style="width:78px"><col style="width:130px">' : ""}<col style="width:62px"><col style="width:34px"><col style="width:${tw}px"></colgroup><thead><tr><th class="s">Task</th><th>Assigned</th>${PL ? "<th>Plan Start</th><th>Plan Days</th><th>Variance</th>" : ""}${AC ? "<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>" : ""}<th>%</th><th></th><th class="tl"><div class="tlh">${wk}${tl}</div></th></tr></thead><tbody>${rows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`;
 }
 
 /* ---------- 5.6 Schedule metrics (used by dashboard, summary and report) ---------- */
@@ -959,15 +926,6 @@ function fitGW() {
     ) + "px";
 }
 addEventListener("resize", fitGW);
-/* when the window size changes which columns fit, redraw the Gantt (everything else adapts by itself) */
-let _gr;
-addEventListener("resize", () => {
-  clearTimeout(_gr);
-  _gr = setTimeout(() => {
-    const g = $("#gw");
-    if (g && g.dataset.cols !== colOn("showPlan") + "|" + colOn("showAct")) keep(() => {});
-  }, 150);
-});
 /* ======================================================================
    6. RENDERING
    ====================================================================== */
@@ -991,7 +949,7 @@ function render() {
     .forEach((a) =>
       a.classList.toggle(
         "on",
-        a.dataset.nav === (S.view === "dash" ? "dash" : S.view === "summary" ? "summary" : "proj"),
+        a.dataset.nav === (["dash", "summary", "tasks", "planner"].includes(S.view) ? S.view : "proj"),
       ),
     );
   const p = cur();
@@ -1001,6 +959,12 @@ function render() {
   } else if (S.view === "summary") {
     $("#ttl").textContent = "Summary Report";
     $("#app").innerHTML = summary();
+  } else if (S.view === "tasks") {
+    $("#ttl").textContent = "My Work";
+    $("#app").innerHTML = tasksView();
+  } else if (S.view === "planner") {
+    $("#ttl").textContent = "Planner";
+    $("#app").innerHTML = plannerView();
   } else if (S.view === "proj") {
     $("#ttl").textContent = "Projects";
     $("#app").innerHTML = plist();
@@ -1009,6 +973,7 @@ function render() {
     $("#ttl").textContent = "Dashboard";
     $("#app").innerHTML = dash();
   }
+  if (window.tasksHook) tasksHook();
 }
 function fk() {
   const a = document.activeElement;
@@ -1171,11 +1136,8 @@ document.addEventListener("click", (e) => {
     });
   if (T.id === "today") {
     const g = $("#gw"),
-      tw = g.scrollWidth - +g.dataset.lw;
-    g.scrollLeft = Math.max(
-      0,
-      +g.dataset.lw + ((+g.dataset.x + 0.5) / +g.dataset.n) * tw - g.clientWidth / 2,
-    );
+      x = diff(g.dataset.rs, TD);
+    g.scrollLeft = Math.max(0, x * DW + +g.dataset.lw - g.clientWidth / 2);
   }
 });
 document.addEventListener("keydown", (e) => {
@@ -1580,7 +1542,7 @@ function tabScroll() {
 
 /* ======================================================================
    10. PRINT ENGINE
-   Fits the whole Gantt onto one sheet of the chosen paper.
+   Splits the Gantt into sheets cut on week lines, sized for the chosen paper.
    ====================================================================== */
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
@@ -1588,27 +1550,26 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
     const [y, m, x] = d.split("-");
     return x + " " + MON[+m - 1] + " " + y.slice(2);
   };
-function psum(ts, ph, rs, n) {
+function psum(ts, ph, rs) {
   if (!ts.length) return "";
   const s = ts.reduce((m, t) => (t.start < m ? t.start : m), ts[0].start),
     e = ts.reduce((m, t) => (end(t) > m ? end(t) : m), end(ts[0]));
-  let o = `<div class="bar sum" style="left:${pct(diff(rs, s), n)}%;width:${pct(diff(s, e) + 1, n)}%;background:${ph.color}"></div>`;
+  let o = `<div class="bar sum" style="left:${diff(rs, s) * DW}px;width:${(diff(s, e) + 1) * DW}px;background:${ph.color}"></div>`;
   const pe = ts.reduce((m, t) => (pE(t) > m ? pE(t) : m), pE(ts[0])),
     os = pe < s ? s : addD(pe, 1);
   if (e >= os)
-    o += `<div class="bar sum" style="left:${pct(diff(rs, os), n)}%;width:${pct(diff(os, e) + 1, n)}%;background:#dc2626;opacity:1"></div>`;
+    o += `<div class="bar sum" style="left:${diff(rs, os) * DW}px;width:${(diff(os, e) + 1) * DW}px;background:#dc2626;opacity:1"></div>`;
   return o;
 }
-/* Print: the whole Gantt is fitted onto ONE sheet (the timeline is scaled to the paper width and the rows to its height).
-   Only when there are so many rows that they would drop below a readable size is the chart continued on further sheets. */
+/* Print: every sheet has the same banner, header row, row height and week-aligned timeline slice, so sheets can be butted together. */
 function fit(on) {
   document.querySelectorAll("#pp,#pgs").forEach((x) => x.remove());
   document.body.classList.remove("printing");
   const g = $("#gw"),
     p = cur();
   if (!on || !g || !p) return;
-  const PL = colOn("showPlan"),
-    AC = colOn("showAct"),
+  const PL = S.showPlan !== false,
+    AC = S.showAct !== false,
     rs = g.dataset.rs,
     n = +g.dataset.n;
   const PPR = {
@@ -1642,17 +1603,18 @@ function fit(on) {
     R = rows.length,
     AH = VH - BH - HH;
   let rpc = R,
+    nc = 1,
     rh = AH / R;
-  if (rh < 10) {
-    rpc = Math.floor(AH / 10);
-    const nc = Math.ceil(R / rpc);
+  if (rh < 15) {
+    rpc = Math.floor(AH / 15);
+    nc = Math.ceil(R / rpc);
     rpc = Math.ceil(R / nc);
     rh = AH / rpc;
   }
   rh = Math.min(rh, 34);
-  const fs = Math.max(6.5, Math.min(13, rh * 0.44)),
+  const fs = Math.max(8, Math.min(13, rh * 0.44)),
     sc = fs / 12;
-  /* info columns */
+  /* info columns (first sheet column only) */
   const C = [
     ["Task", 250, "n"],
     ["Assigned", 92, "a"],
@@ -1676,24 +1638,23 @@ function fit(on) {
         : [],
     )
     .concat([["%", 36, "pc"]]);
-  let cw = C.map((c) => c[1] * sc);
-  const rest = cw.slice(1).reduce((a, b) => a + b, 0);
-  cw[0] = Math.max(90, Math.min(cw[0], VW * 0.5 - rest));
-  let IW = cw.reduce((a, b) => a + b, 0);
-  if (IW > VW * 0.7) {
-    const k = (VW * 0.7) / IW;
-    cw = cw.map((w) => w * k);
-    IW = VW * 0.7;
-  }
-  /* the timeline takes everything that is left, so the whole project is on this one sheet */
-  const tw = VW - IW,
-    dw = tw / n,
-    scale = tscale(rs, n),
-    tx = diff(rs, TD),
-    tlp = tx >= 0 && tx < n ? `<div class="today" style="left:${pct(tx + 0.5, n)}%"></div>` : "";
+  const cw = C.map((c) => c[1] * sc),
+    minIW = cw.reduce((a, b) => a + b, 0);
+  /* horizontal: whole weeks per sheet so cuts fall on gridlines and every sheet is filled edge to edge */
+  const dw0 = Math.max(10, Math.min(30, DW * sc)),
+    k = Math.max(1, Math.round(VW / (7 * dw0))),
+    dw = VW / (7 * k);
+  let k1 = Math.max(1, Math.floor((VW - minIW) / (7 * dw)));
+  const IW = VW - k1 * 7 * dw;
+  cw[0] = Math.max(90, IW - cw.slice(1).reduce((a, b) => a + b, 0));
+  const W = Math.ceil(n / 7),
+    cols = [{ w0: 0, wk: k1, first: 1 }];
+  for (let w = k1; w < W; w += k) cols.push({ w0: w, wk: k });
   const chunks = [];
   for (let i = 0; i < R; i += rpc) chunks.push(rows.slice(i, i + rpc));
-  const T = chunks.length;
+  const T = chunks.length * cols.length,
+    tx = diff(rs, TD),
+    tl = tx >= 0 && tx < n ? `<div class="today" style="left:${tx * DW + DW / 2}px"></div>` : "";
   const cell = (w, h, c) => `<div class="c ${c || ""}" style="width:${w}px">${h}</div>`;
   const info = (r) => {
     if (r.k === "p") {
@@ -1727,31 +1688,33 @@ function fit(on) {
         .join("")
     );
   };
-  const sheet = (ch, ri, N) => {
-    const sy = rh / 35,
-      hdr =
-        C.map((c, j) => cell(cw[j], c[0])).join("") +
-        `<div class="tc" style="width:${tw}px;height:${HH}px">${scale.cells
-          .map(
-            (c) =>
-              `<div class="wl" style="left:${c.d0 * dw}px;width:${(c.d1 - c.d0) * dw}px">${scale.mode === "week" ? sd(addD(rs, c.d0)) : c.label}</div>`,
-          )
-          .join(
-            "",
-          )}${tx >= 0 && tx < n ? `<div class="tm" style="left:${tx * dw + dw / 2}px"></div>` : ""}</div>`;
+  const sheet = (ch, ri, ci, cp, N) => {
+    const days = Math.max(0, Math.min(cp.wk * 7, n - cp.w0 * 7)),
+      tw = days * dw,
+      left = cp.first ? IW : 0,
+      sx = dw / DW,
+      sy = rh / 35;
+    const hdr =
+      (cp.first ? C.map((c, j) => cell(cw[j], c[0])).join("") : "") +
+      `<div class="tc" style="width:${tw}px;height:${HH}px">${Array.from({ length: Math.ceil(days / 7) }, (_, i) => `<div class="wl" style="left:${i * 7 * dw}px;width:${7 * dw}px">${sd(addD(rs, (cp.w0 + i) * 7))}</div>`).join("")}${tx >= cp.w0 * 7 && tx < cp.w0 * 7 + days ? `<div class="tm" style="left:${(tx - cp.w0 * 7) * dw + dw / 2}px"></div>` : ""}</div>`;
     const body = ch
       .map(
         (r) =>
-          `<div class="r${r.k === "p" ? " ph" : ""}" style="height:${rh}px;line-height:${rh - 1}px">${info(r)}<div class="tc" style="width:${tw}px;height:${rh}px"><div class="scl" style="width:${tw}px;transform:scale(1,${sy})">${r.k === "p" ? psum(r.ts, r.h, rs, n) : bars(r.t, r.h, rs, PL, n)}${tlp}</div></div></div>`,
+          `<div class="r${r.k === "p" ? " ph" : ""}" style="height:${rh}px;line-height:${rh - 1}px">${cp.first ? info(r) : ""}<div class="tc" style="width:${tw}px;height:${rh}px"><div class="scl" style="width:${n * DW}px;transform:translateX(${-cp.w0 * 7 * dw}px) scale(${sx},${sy})">${r.k === "p" ? psum(r.ts, r.h, rs) : bars(r.t, r.h, rs, PL)}${tl}</div></div></div>`,
       )
       .join("");
-    const grid = [...scale.cells.map((c) => c.d0 * dw), tw]
-      .map((v) => `<div class="gl" style="left:${IW + v}px"></div>`)
-      .join("");
+    const grid = Array.from(
+      { length: Math.ceil(days / 7) + 1 },
+      (_, i) => `<div class="gl" style="left:${left + Math.min(i * 7 * dw, tw)}px"></div>`,
+    ).join("");
     const sub =
-      (T === 1 ? "Project Schedule · 1 page" : `Project Schedule · sheet ${ri + 1} of ${T}`) +
-      `<span class="lgi"><i style="background:var(--ac)"></i>Actual</span><span class="lgi"><i style="background:#9aa4b5"></i>Planned</span><span class="lgi"><i style="background:#dc2626"></i>Beyond Plan</span><span class="lgi"><i style="background:#dc2626;width:2px"></i>Today</span>`;
-    const lead = ri === 0,
+      `Project Schedule · sheet ${ri + 1}-${ci + 1} · page ${N} of ${T}` +
+      (ci < cols.length - 1 ? ` · join → ${ri + 1}-${ci + 2}` : "") +
+      (ri < chunks.length - 1 ? ` · join ↓ ${ri + 2}-${ci + 1}` : "") +
+      (cp.first
+        ? `<span class="lgi"><i style="background:var(--ac)"></i>Actual</span><span class="lgi"><i style="background:#9aa4b5"></i>Planned</span><span class="lgi"><i style="background:#dc2626"></i>Beyond Plan</span><span class="lgi"><i style="background:#dc2626;width:2px"></i>Today</span>`
+        : "");
+    const lead = ri === 0 && ci === 0,
       meta = lead
         ? `<div class="bm">${[
             ["Project ID", p.code],
@@ -1774,7 +1737,7 @@ function fit(on) {
   const pp = document.createElement("div");
   pp.id = "pp";
   let N = 0;
-  chunks.forEach((ch, ri) => pp.append(sheet(ch, ri, ++N)));
+  chunks.forEach((ch, ri) => cols.forEach((cp, ci) => pp.append(sheet(ch, ri, ci, cp, ++N))));
   $("#app").append(pp);
   document.body.classList.add("printing");
 }
