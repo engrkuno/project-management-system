@@ -4738,7 +4738,7 @@ aside {
   overflow-x: auto;
   padding-bottom: 6px;
 }
-.wx-day.today .wx-dh b {
+.wx-day.is-today .wx-dh b {
   color: var(--ac);
   box-shadow: inset 0 -1.5px 0 var(--ac);
 }
