@@ -851,6 +851,10 @@
     };
   }
 
+  /* tasks.js uses these two */
+  window.toast = toast;
+  window.meName = () => (ME ? ME.full_name || ME.email : "");
+
   /* ---------- 10. Start-up ---------- */
   if (!window.supabase || CFG.url.includes("YOUR-PROJECT")) {
     card(
