@@ -12,7 +12,7 @@
  *   07 · Overlap fixes and animations
  *   08 · Tab transitions
  *   09 · Scrollbar jump fix
- *   10 · Board cards
+ *   10 · (retired: the Board tab now uses the shared Kanban styles)
  *   11 · Gantt Settings popover (base)
  *   12 · Tab-row actions and Gantt Settings popover (refined)
  *   13 · Sign-in screen, dialogs, toast, sidebar user box
@@ -620,34 +620,6 @@ tr.dov td {
 }
 .fg .w {
   grid-column: 1/-1;
-}
-.kb {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(240px, 1fr));
-  gap: 14px;
-  overflow: auto;
-}
-.kc {
-  background: color-mix(in srgb, var(--mu) 10%, var(--bg));
-  border-radius: 12px;
-  padding: 12px;
-  min-height: 300px;
-}
-.kc h4 {
-  margin: 0 0 10px;
-  display: flex;
-  justify-content: space-between;
-}
-.kc h4 span {
-  color: var(--mu);
-}
-.kd {
-  background: var(--card);
-  border-radius: 10px;
-  padding: 12px;
-  margin-bottom: 10px;
-  box-shadow: var(--sh);
-  cursor: grab;
 }
 .kf {
   display: flex;
@@ -1328,14 +1300,6 @@ tr.dov td {
   .lt th {
     background: color-mix(in srgb, var(--mu) 7%, var(--card));
   }
-  .kd {
-    transition:
-      box-shadow 0.15s,
-      transform 0.15s;
-  }
-  .kd:hover {
-    transform: translateY(-1px);
-  }
   .rg2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1542,66 +1506,6 @@ tr.dov td {
     color: var(--tx);
     box-shadow: 0 1px 4px rgba(16, 30, 64, 0.14);
   }
-  .kb {
-    grid-template-columns: repeat(4, minmax(250px, 1fr));
-    gap: 0;
-    background: var(--card);
-    border: 1px solid var(--bd);
-    border-radius: 14px;
-    overflow: auto;
-  }
-  .kc {
-    background: none;
-    border-radius: 0;
-    border-right: 1px solid var(--bd);
-    padding: 0 14px 16px;
-    min-height: 62vh;
-  }
-  .kc:last-child {
-    border-right: 0;
-  }
-  .kc h4 {
-    justify-content: center;
-    align-items: center;
-    gap: 10px;
-    margin: 0 -14px 14px;
-    padding: 14px;
-    border-bottom: 1px solid var(--bd);
-    font-size: 14px;
-    font-weight: 500;
-  }
-  .kc h4 span {
-    background: color-mix(in srgb, var(--mu) 18%, var(--card));
-    color: var(--mu);
-    border-radius: 99px;
-    padding: 1px 10px;
-    font-size: 12px;
-  }
-  .kd {
-    background: color-mix(in srgb, var(--cc) 24%, var(--card));
-    box-shadow: none;
-    border-radius: 12px;
-    padding: 14px;
-    margin-bottom: 12px;
-  }
-  .kd:hover {
-    box-shadow: 0 4px 14px rgba(16, 30, 64, 0.12);
-  }
-  .kt {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-  }
-  .kt b {
-    font-weight: 500;
-    font-size: 14px;
-    line-height: 1.35;
-  }
-  .kt .av {
-    width: 30px;
-    height: 30px;
-    font-size: 10px;
-  }
   .tag {
     display: inline-block;
     margin: 8px 0 0 40px;
@@ -1614,17 +1518,6 @@ tr.dov td {
   .kf {
     margin-top: 10px;
     color: color-mix(in srgb, var(--tx) 70%, transparent);
-  }
-  .kd.dn {
-    background: color-mix(in srgb, var(--mu) 12%, var(--card));
-    color: var(--mu);
-  }
-  .kd.dn .kt b {
-    font-weight: 400;
-  }
-  .ke {
-    text-align: center;
-    margin-top: 20px;
   }
 }
 @media screen and (max-width: 800px) {
@@ -2428,37 +2321,37 @@ tr.dov td {
 .tcin .rpt > :nth-child(n + 6) {
   animation-delay: 0.25s;
 }
-.tcin .kb {
+.tcin .wx-kan {
   animation: none;
 }
-.tcin .kc {
+.tcin .wx-col {
   animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.tcin .kc:nth-child(2) {
+.tcin .wx-col:nth-child(2) {
   animation-delay: 0.06s;
 }
-.tcin .kc:nth-child(3) {
+.tcin .wx-col:nth-child(3) {
   animation-delay: 0.12s;
 }
-.tcin .kc:nth-child(4) {
+.tcin .wx-col:nth-child(4) {
   animation-delay: 0.18s;
 }
-.tcin .kd {
+.tcin .wx-card {
   animation: rise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.tcin .kd:nth-child(2) {
+.tcin .wx-card:nth-child(2) {
   animation-delay: 0.12s;
 }
-.tcin .kd:nth-child(3) {
+.tcin .wx-card:nth-child(3) {
   animation-delay: 0.17s;
 }
-.tcin .kd:nth-child(4) {
+.tcin .wx-card:nth-child(4) {
   animation-delay: 0.22s;
 }
-.tcin .kd:nth-child(5) {
+.tcin .wx-card:nth-child(5) {
   animation-delay: 0.27s;
 }
-.tcin .kd:nth-child(n + 6) {
+.tcin .wx-card:nth-child(n + 6) {
   animation-delay: 0.32s;
 }
 .tcin .pb i,
@@ -2493,70 +2386,20 @@ tr.dov td {
 }
 .tcin > *,
 .tcin .rpt > *,
-.tcin .kc,
-.tcin .kd {
+.tcin .wx-col,
+.tcin .wx-card {
   animation-name: rises;
 }
 .tcin > .rpt,
-.tcin .kb {
+.tcin .wx-kan {
   animation: none;
 }
-/* ======================================================================
-   10 · Board cards
-   ====================================================================== */
 @media screen {
-  .kd {
-    border: 0;
-    box-shadow: none;
-    transition: opacity 0.2s;
-  }
-  .kd:hover {
-    transform: none;
-    box-shadow: none;
-  }
-  .kd:active {
-    cursor: grabbing;
-  }
-  .kd.drag {
-    opacity: 0.35;
-  }
-  .kd .kt b {
-    overflow-wrap: anywhere;
-  }
   .kf {
     gap: 10px;
   }
   .kf span:first-child {
     min-width: 0;
-  }
-  .kc {
-    transition:
-      background 0.2s,
-      box-shadow 0.2s;
-  }
-  .kc h4::before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--kcc, var(--mu));
-    order: -1;
-  }
-  .kc:nth-child(1) {
-    --kcc: #7c98b6;
-  }
-  .kc:nth-child(2) {
-    --kcc: #d97706;
-  }
-  .kc:nth-child(3) {
-    --kcc: #3b82f6;
-  }
-  .kc:nth-child(4) {
-    --kcc: #16a34a;
-  }
-  .kc.over {
-    background: color-mix(in srgb, var(--ac) 6%, var(--card));
-    box-shadow: none;
   }
 }
 /* ======================================================================
@@ -3313,8 +3156,6 @@ tr.dov td {
 }
 .ro [data-savetpl] {
   display: none;
-}
-@media (max-width: 800px) {
 }
 @media print {
   .umenu {
@@ -4307,13 +4148,6 @@ select {
   .tabs a {
     white-space: nowrap;
   }
-  .kb {
-    grid-template-columns: repeat(4, minmax(82vw, 1fr));
-    scroll-snap-type: x mandatory;
-  }
-  .kc {
-    scroll-snap-align: start;
-  }
   .gw {
     scroll-padding-left: 190px;
   }
@@ -5007,4 +4841,94 @@ body.wx-open #wxd {
 }
 .ro .wx-add {
   display: none;
+}
+
+/* ======================================================================
+   18 · Team picker, search box, notifications, department / designation
+   ====================================================================== */
+td select[data-f] {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 5px 6px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+td select[data-f]:hover {
+  border-color: var(--bd);
+}
+td select[data-f]:focus {
+  background: var(--bg);
+}
+.wx-q {
+  width: 130px;
+  min-width: 110px;
+  flex: 0 1 auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+.wx-nh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.wx-lnk {
+  border: 0;
+  background: none;
+  color: var(--ac);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.wx-lnk:hover {
+  text-decoration: underline;
+}
+.wx-ns {
+  padding: 8px 14px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mu);
+}
+.wx-nt.unread {
+  background: var(--ac2);
+}
+.wx-nt.unread b::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--ac);
+  vertical-align: 1px;
+}
+.tmw td.tdp input {
+  display: block;
+  border: 1px solid var(--bd);
+  background: var(--bg);
+  padding: 5px 8px;
+  font-size: 13px;
+  min-width: 140px;
+}
+.tmw td.tdp input + input {
+  margin-top: 4px;
+}
+.tmw td.tdp .tdo {
+  display: block;
+  font-weight: 600;
+}
+.tmw td.tdp small {
+  color: var(--mu);
+}
+@media (max-width: 800px) {
+  .wx-q {
+    width: 100%;
+  }
+}
+.wx-bar > select {
+  width: auto;
+  max-width: 170px;
 }
