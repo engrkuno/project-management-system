@@ -29,6 +29,15 @@
             <rect x="3" y="14" width="7" height="7" rx="1.5" />
             <rect x="14" y="14" width="7" height="7" rx="1.5" /></svg
           ><span>Dashboard</span></a
+        ><a data-nav="tasks" tabindex="0" role="button"
+          ><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg
+          ><span>My Work</span></a
+        ><a data-nav="planner" tabindex="0" role="button"
+          ><svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="17" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" /></svg
+          ><span>Planner</span></a
         ><a data-nav="proj" tabindex="0" role="button"
           ><svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg
@@ -55,7 +64,11 @@
           <h1 id="ttl"></h1>
           <div class="sp"></div>
           <div class="avs" id="avs"></div>
-          <span class="sub" id="dt"></span
+          <button class="wx-bellb" id="bell" aria-label="Notifications">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" /></svg
+            ><b id="bellb" hidden></b></button
+          ><span class="sub" id="dt"></span
           ><button class="btn p" id="newb">+<span class="lbl"> New Project</span></button>
         </div>
         <main id="app"></main>
@@ -100,6 +113,7 @@
       crossorigin="anonymous"
     ></script>
     <script src="script.js"></script>
+    <script src="tasks.js"></script>
     <script src="auth.js"></script>
   </body>
 </html>
