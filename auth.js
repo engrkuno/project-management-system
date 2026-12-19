@@ -28,6 +28,7 @@
     idleMinutes: 30,
     minPassword: 10,
     pollMs: 60000,
+    demo: true, // shows "Try the demo" on the sign-in screen. Set to false for production.
   };
   if (top !== self) {
     document.documentElement.style.display = "none";
@@ -35,7 +36,14 @@
   } // refuse to run inside someone else's frame
   const $a = (s) => document.querySelector(s),
     h = esc;
-  const ROLE = { admin: "Administrator", manager: "Manager", member: "Member", viewer: "Viewer (read-only)" };
+  /* Database roles are unchanged. "manager" is the senior Project Manager (PM), "member" is the Junior Project Manager (JPM). */
+  const ROLE = {
+    admin: "Administrator",
+    manager: "Project Manager (PM)",
+    member: "Junior Project Manager (JPM)",
+    viewer: "Viewer (read-only)",
+  };
+  const SHORT = { admin: "Admin", manager: "PM", member: "JPM", viewer: "Viewer" };
   let sb,
     ME = null,
     BASE = [new Map(), new Map(), new Map()],
@@ -58,6 +66,14 @@
     }
   };
   const canEdit = () => !!ME && ["admin", "manager", "member"].includes(ME.role);
+  const applyRole = () => {
+    document.body.classList.toggle("ro", !canEdit());
+    document.body.classList.toggle("jpm", !!ME && ME.role === "member");
+    document.body.classList.toggle("demo", !!(ME && ME.demo));
+  };
+  window.tfRole = () => (ME ? ME.role : "");
+  window.tfWho = () => (ME ? ME.full_name || ME.email : "");
+  window.tfToast = (t) => toast(t);
   const gate = document.createElement("div");
   gate.id = "auth";
   document.body.appendChild(gate);
@@ -98,7 +114,11 @@
     card(`<h2>Sign In</h2><p class="sub">Use the account your administrator created for you.</p><div id="am" class="${note ? "ok" : ""}">${h(note || "")}</div>
  <label>Email<input id="ae" type="email" autocomplete="username" spellcheck="false"></label>
  <label>Password<input id="ap" type="password" autocomplete="current-password"></label>
- <button class="btn p" id="ab">Sign In</button><a class="fgt" id="af" tabindex="0" role="button">Forgot Password?</a>`);
+ <button class="btn p" id="ab">Sign In</button><a class="fgt" id="af" tabindex="0" role="button">Forgot Password?</a>${CFG.demo ? `<div class="democ"><span>or</span><p class="sub">Try Taskflow with sample data. No account needed, nothing is saved to the cloud.</p><div class="ub"><button class="btn" id="dj">Demo as JPM</button><button class="btn" id="dp">Demo as PM</button></div></div>` : ""}`);
+    if (CFG.demo) {
+      $a("#dj").onclick = () => demo("member");
+      $a("#dp").onclick = () => demo("manager");
+    }
     const go = async () => {
       if (Date.now() < lockUntil)
         return msg(`Too many attempts. Try again in ${Math.ceil((lockUntil - Date.now()) / 1000)}s.`);
@@ -153,6 +173,80 @@
     $a("#ao").onclick = () => out();
   }
 
+  /* ---------- Demo mode: sample data on this device only, switch between JPM and PM ---------- */
+  const DEMO_USERS = {
+    member: { id: "demo", email: "jpm@demo.taskflow", full_name: "Demo JPM", role: "member", active: true, avatar: null, demo: true },
+    manager: { id: "demo", email: "pm@demo.taskflow", full_name: "Demo PM", role: "manager", active: true, avatar: null, demo: true },
+  };
+  function demoSeed() {
+    const d = (n) => addD(TD, n),
+      mkp = (info, plan, pcts) => {
+        const p = mk({ ...info }, { p: plan });
+        p.tasks.forEach((t, i) => (t.pct = pcts[i] || 0));
+        autoStatus(p);
+        return p;
+      };
+    const a = mkp(
+      { name: "Website Redesign", code: "PRJ-001", client: "Acme Corp", ctype: "Commercial", owner: "Maria Santos", pri: "High", start: d(-24) },
+      [
+        ["Discovery", [["Stakeholder interviews", 4, 0, "Maria Santos"], ["Requirements document", 5, 4, "Ben Cruz"]]],
+        ["Design", [["Wireframes", 6, 9, "Lea Tan"], ["UI mockups", 7, 15, "Lea Tan"]]],
+        ["Build", [["Frontend", 10, 22, "Ben Cruz"], ["Backend API", 10, 22, "Joel Reyes"]]],
+        ["Launch", [["QA testing", 5, 32, "Ana Lim"], ["Go-live", 2, 37, "Maria Santos"]]],
+      ],
+      [100, 100, 100, 70, 30, 10, 0, 0],
+    );
+    const b = mkp(
+      { name: "Mobile App v2", code: "PRJ-002", client: "Internal", ctype: "Internal", owner: "Joel Reyes", pri: "Critical", start: d(-12) },
+      [
+        ["Planning", [["Scope and backlog", 4, 0, "Joel Reyes"], ["Architecture", 4, 4, "Ben Cruz"]]],
+        ["Development", [["Login and profiles", 8, 8, "Ben Cruz"], ["Push notifications", 6, 16, "Joel Reyes"]]],
+        ["Release", [["Beta test", 7, 22, "Ana Lim"]]],
+      ],
+      [100, 60, 20, 0, 0],
+    );
+    const c = mkp(
+      { name: "Office Relocation", code: "PRJ-003", client: "Operations", ctype: "Internal", owner: "Ana Lim", pri: "Low", start: d(7) },
+      [["Prepare", [["Choose new office", 5, 0, "Ana Lim"], ["Plan the move", 4, 5, "Lea Tan"]]]],
+      [],
+    );
+    c.delReq = { by: "Demo JPM", at: TD };
+    return [a, b, c];
+  }
+  function demo(role) {
+    ME = { ...DEMO_USERS[role] };
+    window.TF_DEMO = true;
+    let saved = null;
+    try {
+      saved = JSON.parse(LS.get("taskflow_demo") || "null");
+    } catch (e) {}
+    S = Object.assign({ view: "dash", open: null, tab: "overview", q: "", fs: "" }, saved || {});
+    S.projects = norm(saved && Array.isArray(saved.projects) ? saved.projects : demoSeed());
+    if (S.open && !S.projects.some((p) => p.id === S.open)) (S.open = null), (S.view = "dash");
+    LS.set("taskflow_demo", JSON.stringify(S));
+    document.body.classList.remove("locked");
+    applyRole();
+    userBox();
+    render();
+  }
+  function demoSwitch(role) {
+    if (!ME || !ME.demo || ME.role === role) return;
+    ME = { ...DEMO_USERS[role] };
+    applyRole();
+    userBox();
+    render();
+    toast(`Now viewing as ${ROLE[role]}.`);
+  }
+  function demoReset() {
+    if (!confirm("Reset the demo to its original sample data?")) return;
+    S.projects = norm(demoSeed());
+    S.open = null;
+    S.view = "dash";
+    LS.set("taskflow_demo", JSON.stringify(S));
+    render();
+    toast("Demo data reset.");
+  }
+
   /* ---------- 3. Session (enter · sign out · idle timeout) ---------- */
   async function enter(session) {
     if (!session) return login();
@@ -193,7 +287,7 @@
     LS.set("taskflow", JSON.stringify(S));
     await loadTpls();
     document.body.classList.remove("locked");
-    document.body.classList.toggle("ro", !canEdit());
+    applyRole();
     userBox();
     render();
     arm();
@@ -217,6 +311,7 @@
   }
   function arm() {
     clearTimeout(idle);
+    if (ME && ME.demo) return;
     idle = setTimeout(
       () => out(`You were signed out after ${CFG.idleMinutes} minutes of inactivity.`),
       CFG.idleMinutes * 60000,
@@ -400,7 +495,7 @@
     } else if (pend) push();
   }
   window.onSave = () => {
-    if (!ME || !canEdit()) return;
+    if (!ME || ME.demo || !canEdit()) return;
     pend = true;
     clearTimeout(tmr);
     tmr = setTimeout(push, 700);
@@ -497,6 +592,7 @@
     tp: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     ex: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
     so: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>',
+    rs: '<path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/>',
   };
   let MN = null;
   function menuClose() {
@@ -511,14 +607,20 @@
     menuClose();
     const b = $a("#us"),
       r = b.getBoundingClientRect(),
-      it = [
-        ["pf", "Profile"],
-        ["tm", "Team & Access"],
-        ["pw", "Change Password"],
-        ["tp", "Manage Templates"],
-        ["ex", "Export Backup"],
-        ["so", "Sign Out"],
-      ];
+      it = (ME.demo
+        ? [
+            ["rs", "Reset Demo Data"],
+            ["ex", "Export Backup"],
+            ["so", "Exit Demo"],
+          ]
+        : [
+            ["pf", "Profile"],
+            ["tm", "Team & Access"],
+            ["pw", "Change Password"],
+            ["tp", "Manage Templates"],
+            ["ex", "Export Backup"],
+            ["so", "Sign Out"],
+          ]);
     MN = document.createElement("div");
     MN.className = "umenu";
     MN.setAttribute("role", "menu");
@@ -538,7 +640,7 @@
       const m = e.target.closest("[data-m]");
       if (!m) return;
       menuClose();
-      ({ pf: profile, tm: team, pw: pwDialog, tp: tplManager, ex: exportBackup, so: () => out() })[
+      ({ pf: profile, tm: team, pw: pwDialog, tp: tplManager, ex: exportBackup, rs: demoReset, so: () => out() })[
         m.dataset.m
       ]();
     };
@@ -560,9 +662,10 @@
     if (o) o.remove();
     const b = document.createElement("div");
     b.className = "usr";
-    b.innerHTML = `<div class="uc">${ava(ME)}<div><b>${h(ME.full_name || ME.email)}</b><small>${h(ROLE[ME.role])}</small></div></div><button class="btn usb" id="us" aria-haspopup="menu" aria-expanded="false">${GEAR}<span>Settings</span><svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`;
+    b.innerHTML = `<div class="uc">${ava(ME)}<div><b>${h(ME.full_name || ME.email)}</b><small>${h(ROLE[ME.role])}</small></div></div>${ME.demo ? `<div class="rsw" role="group" aria-label="Demo role"><span>Role</span><button data-r="member" class="${ME.role === "member" ? "on" : ""}">JPM</button><button data-r="manager" class="${ME.role === "manager" ? "on" : ""}">PM</button></div>` : ""}<button class="btn usb" id="us" aria-haspopup="menu" aria-expanded="false">${GEAR}<span>Settings</span><svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`;
     $a("aside").appendChild(b);
     $a("#us").onclick = () => (MN ? menuClose() : menuOpen());
+    b.querySelectorAll("[data-r]").forEach((x) => (x.onclick = () => demoSwitch(x.dataset.r)));
     if (!canEdit()) {
       const n = $a("#newb");
       if (n) n.hidden = true;
@@ -684,7 +787,7 @@
   }
   function tplManager() {
     const o = dlg(
-      `<h2>Manage Templates</h2><p class="sub">Templates are shared with everyone who can edit projects. Create one from any project with “Save as Template”.</p><div id="tl" class="tw"></div><div class="ub"><button class="btn" id="dc">Close</button></div>`,
+      `<h2>Manage Templates</h2><p class="sub">Templates are shared with the team. Create one from any project with “Save as Template”.</p><div id="tl" class="tw"></div><div class="ub"><button class="btn" id="dc">Close</button></div>`,
     );
     const q = (s) => o.querySelector(s),
       paint = () => {
@@ -692,7 +795,7 @@
           ? `<table class="dt"><thead><tr><th>Template</th><th class="n">Phases</th><th class="n">Tasks</th><th></th></tr></thead><tbody>${TPLS.map(
               (t) => {
                 const P = (t.data && t.data.p) || [];
-                return `<tr><td><b>${h(t.name)}</b></td><td class="n">${P.length}</td><td class="n">${P.reduce((a, x) => a + (x[1] || []).length, 0)}</td><td class="n">${canEdit() ? `<button class="btn" data-dt="${h(t.id)}">Delete</button>` : ""}</td></tr>`;
+                return `<tr><td><b>${h(t.name)}</b></td><td class="n">${P.length}</td><td class="n">${P.reduce((a, x) => a + (x[1] || []).length, 0)}</td><td class="n">${["admin", "manager"].includes(ME.role) ? `<button class="btn" data-dt="${h(t.id)}">Delete</button>` : ""}</td></tr>`;
               },
             ).join("")}</tbody></table>`
           : '<p class="sub">No templates yet.</p>';
@@ -711,7 +814,7 @@
   }
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-savetpl]");
-    if (b && ME && canEdit() && S.open) saveTpl(S.open);
+    if (b && ME && !ME.demo && ["admin", "manager"].includes(ME.role) && S.open) saveTpl(S.open);
   });
   /* ---------- 8. Presence (who is online) ---------- */
   // A private Realtime channel: only signed-in, activated people can join (rules in supabase_setup.sql).
@@ -770,7 +873,7 @@
   }
 
   /* ---------- 9. Account dialogs (Team & Access · Change Password) ---------- */
-  const ROLEKEY = `<div class="rolekey"><div><b>Administrator</b><span>Everything, including this page</span></div><div><b>Manager</b><span>Edit, and delete whole projects</span></div><div><b>Member</b><span>Edit; cannot delete projects</span></div><div><b>Viewer</b><span>Read-only</span></div></div>`;
+  const ROLEKEY = `<div class="rolekey"><div><b>Administrator</b><span>Everything, including this page</span></div><div><b>Project Manager (PM)</b><span>Edit, delete projects and phases, approve deletion requests</span></div><div><b>Junior PM (JPM)</b><span>Edit; deleting a project is a request the PM approves</span></div><div><b>Viewer</b><span>Read-only</span></div></div>`;
   async function team() {
     const adm = ME.role === "admin";
     const o = dlg(
@@ -822,7 +925,7 @@
       if (id === ME.id) {
         ME = { ...ME, role };
         userBox();
-        document.body.classList.toggle("ro", !canEdit());
+        applyRole();
         o.remove();
         return toast(`Your role is now ${ROLE[role]}.`);
       }
