@@ -141,9 +141,28 @@ function norm(a) {
 }
 S.projects = norm(S.projects);
 const save = () => {
-  LS.set("taskflow", JSON.stringify(S));
+  LS.set(window.TF_DEMO ? "taskflow_demo" : "taskflow", JSON.stringify(S));
   if (window.onSave) onSave();
 };
+/* ---------- Roles: PM (senior) can delete and approve; JPM (junior) can edit and request ---------- */
+const isPM = () => !!window.tfRole && ["admin", "manager"].includes(tfRole()),
+  myName = () => (window.tfWho ? tfWho() : "A team member"),
+  say = (t) => (window.tfToast ? tfToast(t) : alert(t)),
+  pending = () => S.projects.filter((p) => p.delReq);
+function approvals() {
+  const L = pending();
+  if (!L.length || !["dash", "proj"].includes(S.view)) return "";
+  if (!isPM()) {
+    const mine = L.filter((p) => p.delReq.by === myName());
+    return mine.length
+      ? `<div class="card apr"><h3>Waiting for PM approval</h3><p class="sub">${mine.length} deletion request${mine.length === 1 ? "" : "s"} sent to a Project Manager: ${mine.map((p) => esc(p.name)).join(", ")}.</p></div>`
+      : "";
+  }
+  return `<div class="card apr"><h3>Approvals needed <span class="bdg">${L.length}</span></h3><p class="sub">Your Junior Project Managers asked to delete these projects.</p>${L.map(
+    (p) =>
+      `<div class="arow"><div><b>${esc(p.name)}</b><small>${esc(p.code)} · requested by ${esc(p.delReq.by)} on ${fd(p.delReq.at)}</small></div><div class="aact"><button class="btn" data-rej="${p.id}">Keep project</button><button class="btn p" data-appr="${p.id}">Approve delete</button></div></div>`,
+  ).join("")}</div>`;
+}
 /* ======================================================================
    4. PROJECT LOGIC
    Progress, status, schedule maths and the project factory mk().
@@ -370,7 +389,7 @@ const prow = () =>
     )
     .map(
       (p) =>
-        `<tr class="row" data-o="${p.id}"><td><b>${esc(p.name)}</b><div class="sub">${esc(p.code)}</div></td><td>${esc(p.client || "—")}<div class="sub">${esc(p.ctype || "")}</div></td><td>${av(p.owner)} ${esc(p.owner || "—")}</td><td><div class="pw"><div class="pb"><i style="width:${prog(p)}%"></i></div><b>${prog(p)}%</b></div></td><td>${esc(curPhase(p))}</td><td><select class="pill" data-s="${p.pri}" data-hid="${p.id}" data-pf="pri">${opts(PRI, p.pri)}</select></td><td><select class="pill" data-s="${stOf(p)}" data-hid="${p.id}" data-pf="status">${opts(STATUS, stOf(p))}</select></td><td>${fd(span(p)[1])}</td><td><input data-hid="${p.id}" data-pf="remarks" value="${esc(p.remarks)}" placeholder="Add remarks…"></td><td><button class="dl" data-del="${p.id}" title="Delete">✕</button></td></tr>`,
+        `<tr class="row" data-o="${p.id}"><td><b>${esc(p.name)}</b><div class="sub">${esc(p.code)}</div></td><td>${esc(p.client || "—")}<div class="sub">${esc(p.ctype || "")}</div></td><td>${av(p.owner)} ${esc(p.owner || "—")}</td><td><div class="pw"><div class="pb"><i style="width:${prog(p)}%"></i></div><b>${prog(p)}%</b></div></td><td>${esc(curPhase(p))}</td><td><select class="pill" data-s="${p.pri}" data-hid="${p.id}" data-pf="pri">${opts(PRI, p.pri)}</select></td><td><select class="pill" data-s="${stOf(p)}" data-hid="${p.id}" data-pf="status">${opts(STATUS, stOf(p))}</select></td><td>${fd(span(p)[1])}</td><td><input data-hid="${p.id}" data-pf="remarks" value="${esc(p.remarks)}" placeholder="Add remarks…"></td><td class="dc">${p.delReq ? `<span class="rq" title="Requested by ${esc(p.delReq.by)}">Delete requested</span>` : `<button class="dl" data-del="${p.id}" title="${isPM() ? "Delete" : "Request deletion (needs PM approval)"}">✕</button>`}</td></tr>`,
     )
     .join("") ||
   `<tr><td colspan="10" class="emp">No projects found. Create one with “New Project”.</td></tr>`;
@@ -1003,11 +1022,11 @@ function render() {
     $("#app").innerHTML = summary();
   } else if (S.view === "proj") {
     $("#ttl").textContent = "Projects";
-    $("#app").innerHTML = plist();
+    $("#app").innerHTML = approvals() + plist();
   } else {
     S.view = "dash";
     $("#ttl").textContent = "Dashboard";
-    $("#app").innerHTML = dash();
+    $("#app").innerHTML = approvals() + dash();
   }
 }
 function fk() {
@@ -1094,12 +1113,39 @@ document.addEventListener("click", (e) => {
     render();
     return;
   }
+  if (d.appr || d.rej) {
+    e.stopPropagation();
+    if (!isPM()) return say("Only a Project Manager can approve or reject deletions.");
+    const q = S.projects.find((x) => x.id === (d.appr || d.rej));
+    if (!q) return;
+    if (d.appr) {
+      if (!confirm(`Permanently delete "${q.name}"?`)) return;
+      S.projects = S.projects.filter((x) => x !== q);
+      say("Project deleted.");
+    } else {
+      delete q.delReq;
+      say("Request declined. The project stays.");
+    }
+    save();
+    render();
+    return;
+  }
   if (d.del) {
     e.stopPropagation();
-    if (confirm("Delete this project?")) {
-      S.projects = S.projects.filter((x) => x.id !== d.del);
-      save();
-      render();
+    if (isPM()) {
+      if (confirm("Delete this project?")) {
+        S.projects = S.projects.filter((x) => x.id !== d.del);
+        save();
+        render();
+      }
+    } else {
+      const q = S.projects.find((x) => x.id === d.del);
+      if (q && !q.delReq && confirm(`Ask a Project Manager to delete "${q.name}"?`)) {
+        q.delReq = { by: myName(), at: TD };
+        save();
+        render();
+        say("Deletion request sent to your Project Manager.");
+      }
     }
     return;
   }
@@ -1134,7 +1180,8 @@ document.addEventListener("click", (e) => {
       p.tasks = p.tasks.filter((t) => t.id !== d.rm);
       save();
     });
-  if (d.rmph && confirm("Delete this phase and its tasks?"))
+  if (d.rmph && !isPM()) say("Deleting a phase needs a Project Manager.");
+  else if (d.rmph && confirm("Delete this phase and its tasks?"))
     keep(() => {
       p.phases = p.phases.filter((x) => x.id !== d.rmph);
       p.tasks = p.tasks.filter((t) => t.ph !== d.rmph);
