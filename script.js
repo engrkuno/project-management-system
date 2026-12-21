@@ -530,20 +530,23 @@ function gantt(p) {
     x = diff(rs, TD),
     tl = x >= 0 && x < n ? `<div class="today" style="left:${pct(x + 0.5, n)}%"></div>` : "",
     blank = "<td></td>".repeat(3 + (PL ? 3 : 0) + (AC ? 3 : 0));
-  let rows = "";
+  let rows = "",
+    vrows = "";
   p.phases.forEach((ph, pi) => {
     const ts = p.tasks.filter((t) => t.ph === ph.id),
       g = ts.length
         ? Math.round(ts.reduce((a, t) => a + t.days * t.pct, 0) / ts.reduce((a, t) => a + t.days, 0))
         : 0;
-    rows += `<tr class="ph" data-ph="${ph.id}"><td class="s"><span class="dg" draggable="true" data-dp="${ph.id}" title="Drag to reorder phase">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}</span><input class="pn" data-phf="${ph.id}" value="${esc(ph.name)}"><span class="pp">${g}%</span><button class="dl" data-rmph="${ph.id}" title="Delete phase">✕</button></td>${blank}<td class="tl"><div class="lane">${gx}${psum(ts, ph, rs, n)}${tl}</div></td></tr>`;
+    rows += `<tr class="ph" data-ph="${ph.id}"><td class="s"><span class="dg" draggable="true" data-dp="${ph.id}" title="Drag to reorder phase">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}</span><input class="pn" data-phf="${ph.id}" value="${esc(ph.name)}"><span class="pp">${g}%</span><button class="dl" data-rmph="${ph.id}" title="Delete phase">✕</button></td>${blank}</tr>`;
+    vrows += `<tr class="ph"><td class="s"><span class="num">${pi + (p.z ? 0 : 1)}</span>${esc(ph.name)}</td><td class="tl"><div class="lane">${gx}${psum(ts, ph, rs, n)}${tl}</div></td></tr>`;
     ts.forEach((t, ti) => {
-      rows += `<tr data-t="${t.id}"><td class="s"><span class="dg" draggable="true" data-dt="${t.id}" title="Drag to reorder task">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}.${ti + 1}</span><input class="tn" data-f="name" value="${esc(t.name)}"></td><td><input data-f="asg" list="nm" value="${esc(t.asg)}" placeholder="Assign…"></td>${PL ? vc(t) : ""}${AC ? `<td><input type="date" data-f="start" value="${t.start}"></td><td><input type="number" min="1" data-f="days" value="${t.days}"></td><td><input type="date" data-f="end" value="${end(t)}"></td>` : ""}<td><input type="number" min="0" max="100" data-f="pct" value="${t.pct}"></td><td><button class="dl" data-rm="${t.id}" title="Remove">✕</button></td><td class="tl"><div class="lane">${gx}${bars(t, ph, rs, PL, n)}${tl}</div></td></tr>`;
+      rows += `<tr data-t="${t.id}"><td class="s"><span class="dg" draggable="true" data-dt="${t.id}" title="Drag to reorder task">⋮⋮</span><span class="num">${pi + (p.z ? 0 : 1)}.${ti + 1}</span><input class="tn" data-f="name" value="${esc(t.name)}"></td><td><input data-f="asg" list="nm" value="${esc(t.asg)}" placeholder="Assign…"></td>${PL ? vc(t) : ""}${AC ? `<td><input type="date" data-f="start" value="${t.start}"></td><td><input type="number" min="1" data-f="days" value="${t.days}"></td><td><input type="date" data-f="end" value="${end(t)}"></td>` : ""}<td><input type="number" min="0" max="100" data-f="pct" value="${t.pct}"></td><td><button class="dl" data-rm="${t.id}" title="Remove">✕</button></td></tr>`;
+      vrows += `<tr><td class="s"><span class="num">${pi + (p.z ? 0 : 1)}.${ti + 1}</span>${esc(t.name)}</td><td class="tl"><div class="lane">${gx}${bars(t, ph, rs, PL, n)}${tl}</div></td></tr>`;
     });
-    rows += `<tr class="addr" data-adds="${ph.id}"><td class="s"><button class="add" data-add="${ph.id}">+ Add Task</button></td>${blank}<td class="tl"><div class="lane">${gx}${tl}</div></td></tr>`;
+    rows += `<tr class="addr" data-adds="${ph.id}"><td class="s"><button class="add" data-add="${ph.id}">+ Add Task</button></td>${blank}</tr>`;
   });
   return `<div class="phd"><div class="pt"><h2>${esc(p.name)}</h2><span class="ps">Project Schedule<span class="pgn"></span></span></div><dl class="pm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Due</dt><dd>${fd(span(p)[1])}</dd></div><div><dt>Progress</dt><dd class="pgr"><span class="pbx"><i style="width:${prog(p)}%"></i></span>${prog(p)}%</dd></div><div><dt>Printed</dt><dd>${fd(TD)}</dd></div></dl></div><div class="lg"><span><i style="background:var(--ac)"></i>Actual</span><span><i class="g"></i>Planned Baseline</span><span><i style="background:#dc2626"></i>Beyond Planned End</span><span><i style="background:#dc2626;width:2px;height:12px;border-radius:0"></i>Today</span><span class="scn">Scale: ${sc.mode === "month" ? "Monthly" : "Weekly"} (auto)</span></div><datalist id="nm">${names.map((v) => `<option>${esc(v)}`).join("")}</datalist>
- <div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}" data-x="${x}" data-mode="${sc.mode}" data-cols="${PL}|${AC}"><table style="width:100%;min-width:${LW + 440}px"><colgroup><col style="width:${FW}px"><col style="width:150px">${PL ? '<col style="width:130px"><col style="width:78px"><col style="width:78px">' : ""}${AC ? '<col style="width:130px"><col style="width:78px"><col style="width:130px">' : ""}<col style="width:62px"><col style="width:34px"><col></colgroup><thead><tr class="gband"><th class="s gb">Details</th><th class="gb" colspan="${3 + 3 * PL + 3 * AC}"></th><th class="gb gbv">Visual Timeline</th></tr><tr class="gcol"><th class="s">Task</th><th>Assigned</th>${PL ? "<th>Plan Start</th><th>Plan Days</th><th>Variance</th>" : ""}${AC ? "<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>" : ""}<th>%</th><th></th><th class="tl"><div class="tlh">${hdr}${tl}</div></th></tr></thead><tbody>${rows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`;
+ <h3 class="gsec">Details</h3><div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}" data-x="${x}" data-mode="${sc.mode}" data-cols="${PL}|${AC}"><table style="width:100%;min-width:${LW}px"><colgroup><col style="width:${FW}px"><col style="width:150px">${PL ? '<col style="width:130px"><col style="width:78px"><col style="width:78px">' : ""}${AC ? '<col style="width:130px"><col style="width:78px"><col style="width:130px">' : ""}<col style="width:62px"><col style="width:34px"></colgroup><thead><tr class="gcol"><th class="s">Task</th><th>Assigned</th>${PL ? "<th>Plan Start</th><th>Plan Days</th><th>Variance</th>" : ""}${AC ? "<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>" : ""}<th>%</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><h3 class="gsec">Visual Timeline</h3><div class="gw" id="gv"><table style="width:100%;min-width:${FW + 560}px"><colgroup><col style="width:${FW}px"><col></colgroup><thead><tr class="gcol"><th class="s">Task</th><th class="tl"><div class="tlh">${hdr}${tl}</div></th></tr></thead><tbody>${vrows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`;
 }
 
 /* ---------- 5.6 Schedule metrics (used by dashboard, summary and report) ---------- */
@@ -1325,25 +1328,8 @@ function gtools() {
       "",
     )}</select></div><div><label>Orientation</label><div class="seg" role="group"><button data-ori="l" class="${S.ori !== "p" ? "on" : ""}">Landscape</button><button data-ori="p" class="${S.ori === "p" ? "on" : ""}">Portrait</button></div></div></div></div><div class="ft"><button class="btn p" id="prt">🖨 Print/Save PDF</button><p class="pn2">Prints edge-to-edge in sheets cut on week lines — trim the margins and join them side by side.</p></div></div></div></div>`;
 }
-function fitGW() {
-  const g = $("#gw");
-  if (!g) return;
-  let below = 0;
-  for (let e = g.nextElementSibling; e; e = e.nextElementSibling) {
-    const c = getComputedStyle(e);
-    if (c.display !== "none" && c.position !== "absolute")
-      below += e.offsetHeight + (parseFloat(c.marginTop) || 0) + (parseFloat(c.marginBottom) || 0);
-  }
-  g.style.maxHeight =
-    Math.max(
-      340,
-      innerHeight -
-        g.getBoundingClientRect().top -
-        below -
-        (parseFloat(getComputedStyle($("main")).paddingBottom) || 0) -
-        4,
-    ) + "px";
-}
+/* both boxes take their height from style.css, so the page simply scrolls from Details to the timeline */
+function fitGW() {}
 addEventListener("resize", fitGW);
 /* when the window size changes which columns fit, redraw the Gantt (everything else adapts by itself) */
 let _gr;
@@ -1410,6 +1396,9 @@ function keep(fn) {
   const g = $("#gw"),
     x = g ? g.scrollLeft : 0,
     y = g ? g.scrollTop : 0,
+    v = $("#gv"),
+    vx = v ? v.scrollLeft : 0,
+    vy = v ? v.scrollTop : 0,
     f = fk();
   fn();
   render();
@@ -1417,6 +1406,11 @@ function keep(fn) {
   if (h) {
     h.scrollLeft = x;
     h.scrollTop = y;
+  }
+  const w = $("#gv");
+  if (w) {
+    w.scrollLeft = vx;
+    w.scrollTop = vy;
   }
   if (f) {
     const el = $(f);
@@ -1599,12 +1593,10 @@ document.addEventListener("click", (e) => {
       save();
     });
   if (T.id === "today") {
-    const g = $("#gw"),
-      tw = g.scrollWidth - +g.dataset.lw;
-    g.scrollLeft = Math.max(
-      0,
-      +g.dataset.lw + ((+g.dataset.x + 0.5) / +g.dataset.n) * tw - g.clientWidth / 2,
-    );
+    const d = $("#gw").dataset,
+      v = $("#gv"),
+      nw = v.querySelector("th.s").offsetWidth;
+    v.scrollLeft = Math.max(0, nw + ((+d.x + 0.5) / +d.n) * (v.scrollWidth - nw) - v.clientWidth / 2);
   }
 });
 document.addEventListener("keydown", (e) => {
@@ -2077,18 +2069,10 @@ function fit(on) {
   if (!rows.length) return;
   const BH = 46,
     HH = 30,
+    TT = 24,
     R = rows.length,
-    AH = VH - BH - HH;
-  let rpc = R,
-    rh = AH / R;
-  if (rh < 10) {
-    rpc = Math.floor(AH / 10);
-    const nc = Math.ceil(R / rpc);
-    rpc = Math.ceil(R / nc);
-    rh = AH / rpc;
-  }
-  rh = Math.min(rh, 34);
-  const fs = Math.max(6.5, Math.min(13, rh * 0.44)),
+    rh = Math.max(12, Math.min(26, (VH - BH - 2 * (HH + TT)) / (2 * R))),
+    fs = Math.max(7, Math.min(11, rh * 0.5)),
     sc = fs / 12;
   /* info columns */
   const C = [
@@ -2114,23 +2098,32 @@ function fit(on) {
         : [],
     )
     .concat([["%", 36, "pc"]]);
-  let cw = C.map((c) => c[1] * sc);
-  const rest = cw.slice(1).reduce((a, b) => a + b, 0);
-  cw[0] = Math.max(90, Math.min(cw[0], VW * 0.5 - rest));
-  let IW = cw.reduce((a, b) => a + b, 0);
-  if (IW > VW * 0.7) {
-    const k = (VW * 0.7) / IW;
-    cw = cw.map((w) => w * k);
-    IW = VW * 0.7;
-  }
-  /* the timeline takes everything that is left, so the whole project is on this one sheet */
-  const tw = VW - IW,
+  /* Details uses the full paper width; the timeline keeps the task name and gives the rest to the bars */
+  const raw = C.map((c) => c[1] * sc),
+    cw = raw.map((w) => (w * VW) / raw.reduce((a, b) => a + b, 0)),
+    NW = Math.min(cw[0], VW * 0.24),
+    tw = VW - NW,
     dw = tw / n,
     scale = tscale(rs, n),
     tx = diff(rs, TD),
     tlp = tx >= 0 && tx < n ? `<div class="today" style="left:${pct(tx + 0.5, n)}%"></div>` : "";
-  const chunks = [];
-  for (let i = 0; i < R; i += rpc) chunks.push(rows.slice(i, i + rpc));
+  /* fill each sheet top to bottom: all Details rows, then all Visual Timeline rows */
+  const chunks = [[]];
+  let used = BH;
+  ["d", "t"].forEach((sec) =>
+    rows.forEach((r, i) => {
+      let ch = chunks[chunks.length - 1];
+      let head = i === 0 || !ch.length ? HH + TT : 0;
+      if (used + head + rh > VH) {
+        chunks.push((ch = []));
+        used = BH;
+        head = HH + TT;
+      }
+      if (head) ch.push({ sec, rows: [] });
+      ch[ch.length - 1].rows.push(r);
+      used += head + rh;
+    }),
+  );
   const T = chunks.length;
   const cell = (w, h, c) => `<div class="c ${c || ""}" style="width:${w}px">${h}</div>`;
   const info = (r) => {
@@ -2165,27 +2158,39 @@ function fit(on) {
         .join("")
     );
   };
-  const sheet = (ch, ri, N) => {
+  const sheet = (ch, ri) => {
     const sy = rh / 35,
-      hdr =
-        C.map((c, j) => cell(cw[j], c[0])).join("") +
-        `<div class="tc" style="width:${tw}px;height:${HH}px">${scale.cells
-          .map(
-            (c) =>
-              `<div class="wl" style="left:${c.d0 * dw}px;width:${(c.d1 - c.d0) * dw}px">${scale.mode === "week" ? sd(addD(rs, c.d0)) : c.label}</div>`,
-          )
-          .join(
-            "",
-          )}${tx >= 0 && tx < n ? `<div class="tm" style="left:${tx * dw + dw / 2}px"></div>` : ""}</div>`;
-    const body = ch
-      .map(
-        (r) =>
-          `<div class="r${r.k === "p" ? " ph" : ""}" style="height:${rh}px;line-height:${rh - 1}px">${info(r)}<div class="tc" style="width:${tw}px;height:${rh}px"><div class="scl" style="width:${tw}px;transform:scale(1,${sy})">${r.k === "p" ? psum(r.ts, r.h, rs, n) : bars(r.t, r.h, rs, PL, n)}${tlp}</div></div></div>`,
-      )
-      .join("");
-    const grid = [...scale.cells.map((c) => c.d0 * dw), tw]
-      .map((v) => `<div class="gl" style="left:${IW + v}px"></div>`)
-      .join("");
+      line = (r, inner) =>
+        `<div class="r${r.k === "p" ? " ph" : ""}" style="height:${rh}px;line-height:${rh - 1}px">${inner}</div>`,
+      block = (title, hdr, body, grid) =>
+        `<h3 style="height:${TT}px">${title}</h3><div class="sec"><div class="hd" style="height:${HH}px">${hdr}</div>${body}${grid}</div>`,
+      details = (b) =>
+        block("Details", C.map((c, j) => cell(cw[j], c[0])).join(""), b.rows.map((r) => line(r, info(r))).join(""), ""),
+      timeline = (b) => {
+        const hdr =
+            cell(NW, "Task") +
+            `<div class="tc" style="width:${tw}px;height:${HH}px">${scale.cells
+              .map(
+                (c) =>
+                  `<div class="wl" style="left:${c.d0 * dw}px;width:${(c.d1 - c.d0) * dw}px">${scale.mode === "week" ? sd(addD(rs, c.d0)) : c.label}</div>`,
+              )
+              .join("")}${tx >= 0 && tx < n ? `<div class="tm" style="left:${tx * dw + dw / 2}px"></div>` : ""}</div>`,
+          body = b.rows
+            .map((r) => {
+              const name =
+                r.k === "p"
+                  ? `<b>${r.no}</b>&nbsp; ${esc(r.h.name)}`
+                  : `<span class="nn">${r.no}</span> ${esc(r.t.name)}`;
+              return line(
+                r,
+                cell(NW, name) +
+                  `<div class="tc" style="width:${tw}px;height:${rh}px"><div class="scl" style="width:${tw}px;transform:scale(1,${sy})">${r.k === "p" ? psum(r.ts, r.h, rs, n) : bars(r.t, r.h, rs, PL, n)}${tlp}</div></div>`,
+              );
+            })
+            .join(""),
+          grid = `<div class="gls">${[...scale.cells.map((c) => c.d0 * dw), tw].map((v) => `<div class="gl" style="left:${NW + v}px"></div>`).join("")}</div>`;
+        return block("Visual Timeline", hdr, body, grid);
+      };
     const sub =
       (T === 1 ? "Project Schedule · 1 page" : `Project Schedule · sheet ${ri + 1} of ${T}`) +
       `<span class="lgi"><i style="background:var(--ac)"></i>Actual</span><span class="lgi"><i style="background:#9aa4b5"></i>Planned</span><span class="lgi"><i style="background:#dc2626"></i>Beyond Plan</span><span class="lgi"><i style="background:#dc2626;width:2px"></i>Today</span>`;
@@ -2206,7 +2211,7 @@ function fit(on) {
     const el = document.createElement("div");
     el.className = "sheet";
     el.style.cssText = `width:${VW}px;height:${VH}px;font-size:${fs}px`;
-    el.innerHTML = `<div class="bn" style="height:${BH}px"><div>${lead ? `<h2>${esc(p.name)}</h2>` : ""}<small>${sub}</small></div>${meta}</div><div class="hd" style="top:${BH}px;height:${HH}px">${hdr}</div><div class="bd" style="top:${BH + HH}px">${body}</div><div class="gls" style="top:${BH}px">${grid}</div>`;
+    el.innerHTML = `<div class="bn" style="height:${BH}px"><div>${lead ? `<h2>${esc(p.name)}</h2>` : ""}<small>${sub}</small></div>${meta}</div><div style="padding-top:${BH}px">${ch.map((b) => (b.sec === "d" ? details(b) : timeline(b))).join("")}</div>`;
     return el;
   };
   const pp = document.createElement("div");
