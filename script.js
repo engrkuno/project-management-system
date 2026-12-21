@@ -799,14 +799,17 @@ function summary() {
 /* ---------- One table for phases and (optionally) their tasks: phase analysis + Gantt details ---------- */
 function phTable(p, ph, withTasks) {
   const sd = (d, y) => fmtD(d, { month: "short", day: "numeric", ...(y ? { year: "numeric" } : {}) }),
-    rg = (a, b) =>
-      `<span class="nw">${a.slice(0, 4) === b.slice(0, 4) ? sd(a) : sd(a, 1)} – ${sd(b, 1)}</span>`,
+    rg = (a, b) => `${a.slice(0, 4) === b.slice(0, 4) ? sd(a) : sd(a, 1)} – ${sd(b, 1)}`,
+    sch = (a, b, c, d) => `<td><span class="nw">${rg(a, b)}</span><span class="bl2">Baseline: ${rg(c, d)}</span></td>`,
     vr = (v) => `<td class="n ${v > 0 ? "od" : ""}">${v > 0 ? "+" : ""}${v} d</td>`,
-    st = (t) => (t.pct >= 100 ? "Complete" : t.pct < 100 && end(t) < TD ? "Overdue" : t.pct > 0 ? "In Progress" : "To Do");
+    pc = (v, lbl, col) => `<td><div class="pc"><div class="pb"><i style="width:${v}%;background:${col}"></i></div><span>${lbl}</span></div></td>`,
+    st = (t) => (t.pct >= 100 ? "Complete" : t.pct < 100 && end(t) < TD ? "Overdue" : t.pct > 0 ? "In Progress" : "To Do"),
+    fl = (x) => `<td><span class="fl" data-f="${x}">${x}</span></td>`;
   const body = ph
     .map((x) => {
       const num = p.phases.indexOf(x.h) + (p.z ? 0 : 1),
-        head = `<tr class="gph"><td>P${num}</td><td><i class="dot" style="background:${x.h.color}"></i><b>${esc(x.h.name)}</b>${withTasks ? "" : ` <span class="sub">· ${x.n} task${x.n === 1 ? "" : "s"}</span>`}</td><td>${withTasks ? `<span class="sub">${x.n} task${x.n === 1 ? "" : "s"}</span>` : ""}</td><td>${rg(x.ps, x.pe)}</td><td>${rg(x.as, x.ae)}</td><td class="n">${x.pd} / ${x.ad}</td>${vr(x.ev)}<td><div class="pc"><div class="pb"><i style="width:${x.g}%;background:${x.h.color}"></i></div><span>${x.g}% / ${x.q}%</span></div></td><td><span class="fl" data-f="${x.fl}">${x.fl}</span></td></tr>`;
+        n = `${x.n} task${x.n === 1 ? "" : "s"}`,
+        head = `<tr class="gph"><td>P${num}</td><td><i class="dot" style="background:${x.h.color}"></i>${esc(x.h.name)}</td><td>${n}</td>${sch(x.as, x.ae, x.ps, x.pe)}${vr(x.ev)}${pc(x.g, `${x.g}% / ${x.q}%`, x.h.color)}${fl(x.fl)}</tr>`;
       if (!withTasks) return head;
       return (
         head +
@@ -814,13 +817,13 @@ function phTable(p, ph, withTasks) {
           .filter((t) => t.ph === x.h.id)
           .map((t, j) => {
             const late = t.pct < 100 && end(t) < TD;
-            return `<tr${late ? ' class="ghl"' : ""}><td>${num}.${j + 1}</td><td class="gin">${esc(t.name)}</td><td>${esc(t.asg || "—")}</td><td>${rg(pS(t), pE(t))}</td><td>${rg(t.start, end(t))}</td><td class="n">${pD(t)} / ${t.days}</td>${vr(diff(pE(t), end(t)))}<td><div class="pc"><div class="pb"><i style="width:${t.pct}%;background:${x.h.color}"></i></div><span>${t.pct}%</span></div></td><td><span class="fl" data-f="${st(t)}">${st(t)}</span></td></tr>`;
+            return `<tr${late ? ' class="ghl"' : ""}><td>${num}.${j + 1}</td><td class="gin">${esc(t.name)}</td><td>${esc(t.asg || "—")}</td>${sch(t.start, end(t), pS(t), pE(t))}${vr(diff(pE(t), end(t)))}${pc(t.pct, t.pct + "%", x.h.color)}${fl(st(t))}</tr>`;
           })
           .join("")
       );
     })
     .join("");
-  return `<div class="tsc"><table class="rt pht"><thead><tr><th>ID</th><th>Phase${withTasks ? " / Task" : ""}</th><th>${withTasks ? "Assignee" : ""}</th><th>Baseline</th><th>Current</th><th class="n">Days<br>Plan / Actual</th><th class="n">Finish<br>Var.</th><th>Progress${withTasks ? "" : " (Actual / Planned)"}</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="tsc"><table class="rt pht"><thead><tr><th>ID</th><th>${withTasks ? "Phase / Task" : "Phase"}</th><th>${withTasks ? "Assignee" : "Tasks"}</th><th>Schedule</th><th class="n">Finish Var.</th><th>Progress${withTasks ? "" : " (Actual / Planned)"}</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 /* ---------- Optional Gantt chart for the project report: Details table + Visual Timeline ---------- */
 function ganttReport(p, ph) {
@@ -885,54 +888,19 @@ function ganttReport(p, ph) {
       d = nx;
     }
   }
-  const L = 170,
-    W = 620,
-    RH = 26,
-    HH = 36,
-    X = (d) => L + (diff(lo, d) / R) * W,
-    XO = (o) => L + (o / R) * W,
-    H = HH + rows.length * RH + 26,
-    TW = L + W + 10,
-    short = (n, m) => (n.length > m ? n.slice(0, m - 1) + "…" : n),
-    sd = (d) => fmtD(d, MD);
-  let defs = "";
-  const head =
-      `<rect x="0" y="0" width="${L}" height="${HH}" style="fill:var(--ac)"/><text x="12" y="${HH / 2 + 4}" fill="#fff" font-size="12" font-weight="600">Task</text>` +
-      cols
-        .map(
-          (c, i) =>
-            `<rect x="${XO(c.a)}" y="0" width="${XO(c.b) - XO(c.a)}" height="${HH}" style="fill:var(--ac)" opacity="${i % 2 ? 0.72 : 0.84}"/>${XO(c.b) - XO(c.a) < 22 ? "" : `<text x="${(XO(c.a) + XO(c.b)) / 2}" y="15" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">${c.t}</text><text x="${(XO(c.a) + XO(c.b)) / 2}" y="28" text-anchor="middle" fill="#fff" opacity=".85" font-size="9">${c.u}</text>`}`,
-        )
-        .join(""),
-    stripes = rows
-      .map(
-        (r, i) =>
-          `<rect x="0" y="${HH + i * RH}" width="${TW}" height="${RH}" style="fill:var(--bd)" opacity="${r.k === "ph" ? 0.5 : i % 2 ? 0.22 : 0}"/>`,
+  const pct100 = (n) => (n / R) * 100,
+    colsW = (c) => `style="width:${pct100(c.b - c.a)}%"`,
+    hdr = `<div class="gx-h"><div class="gx-l">Task</div><div class="gx-c">${cols.map((c) => `<div ${colsW(c)}><b>${c.t}</b><span>${c.u}</span></div>`).join("")}</div></div>`,
+    grid = `<div class="gx-g">${cols.map((c) => `<div ${colsW(c)}></div>`).join("")}</div>`,
+    rowsH = rows
+      .map((r) =>
+        r.k === "ph"
+          ? `<div class="gx-r gx-ph"><div class="gx-l">${esc(r.name)}</div><div class="gx-c"><div class="gx-pb" style="left:${pct100(diff(lo, r.s))}%;width:${pct100(diff(r.s, r.e) + 1)}%;background:${r.color}"></div></div></div>`
+          : `<div class="gx-r gx-tk"><div class="gx-l" title="${esc(r.name)}">${esc(r.name)}</div><div class="gx-c"><div class="gx-bar" style="left:${pct100(diff(lo, r.s))}%;width:${pct100(diff(r.s, r.e) + 1)}%;background:${r.color}"><i style="width:${r.pct}%"></i><span>${r.pct}%</span></div><div class="gx-bl" style="left:${pct100(diff(lo, r.bs))}%;width:${pct100(diff(r.bs, r.be) + 1)}%"></div></div></div>`,
       )
       .join(""),
-    vlines = cols.map((c) => `<line x1="${XO(c.b)}" x2="${XO(c.b)}" y1="${HH}" y2="${H - 26}" style="stroke:var(--bd)"/>`).join(""),
-    body = rows
-      .map((r, i) => {
-        const y = HH + i * RH,
-          x1 = X(r.s),
-          x2 = Math.max(x1 + 4, X(addD(r.e, 1)));
-        if (r.k === "ph")
-          return `<text x="8" y="${y + 17}" font-weight="700" style="fill:var(--tx)">${esc(short(r.name, 24))}</text><rect x="${x1}" y="${y + 8}" width="${x2 - x1}" height="10" rx="2" fill="${r.color}" opacity=".7"/>`;
-        const h = 17,
-          by = y + 4,
-          tip = Math.min(8, (x2 - x1) / 2),
-          d = `M${x1} ${by}H${x2 - tip}L${x2} ${by + h / 2}L${x2 - tip} ${by + h}H${x1}Z`,
-          fw = ((x2 - x1) * r.pct) / 100,
-          w = x2 - x1 - tip,
-          tx = w > 28 ? r.pct + "%" : "";
-        defs += `<clipPath id="gc${i}"><path d="${d}"/></clipPath>`;
-        return `<text x="16" y="${y + 17}" style="fill:var(--tx)">${esc(short(r.name, 24))}</text><g clip-path="url(#gc${i})"><path d="${d}" fill="${r.color}"/><rect x="${x1}" y="${by}" width="${fw}" height="${h}" fill="#000" opacity=".33"/></g>${tx ? `<text x="${x1 + 7}" y="${by + 12}" fill="#fff" font-size="9.5" font-weight="600">${tx}</text>` : ""}<rect x="${X(r.bs)}" y="${y + 22}" width="${Math.max(3, X(addD(r.be, 1)) - X(r.bs))}" height="3" rx="1.5" style="fill:var(--mu)" opacity=".55"/>`;
-      })
-      .join(""),
-    tdx = X(TD),
-    today = `<line x1="${tdx}" x2="${tdx}" y1="${HH}" y2="${H - 26}" stroke="#dc2626" stroke-width="1.5"/><path d="M${tdx - 6} ${HH - 1}h12l-6 9z" fill="#dc2626"/><text x="${tdx}" y="${H - 10}" text-anchor="middle" fill="#dc2626" font-size="10" font-weight="600">▲ Today</text>`,
-    svg = `<svg viewBox="0 0 ${TW} ${H}" class="gsv" font-size="11" role="img" aria-label="Gantt timeline"><defs>${defs}</defs>${stripes}${vlines}${head}${body}${today}</svg>`;
-  return `<div class="card gtl"><div class="gbx"><h3>Phase Analysis &amp; Gantt Chart</h3><h4>Details</h4>${phTable(p, ph, true)}<h4>Visual Timeline <span>· ${{day:"Daily",week:"Weekly",month:"Monthly",quarter:"Quarterly"}[mode]} view</span></h4><div class="gsw">${svg}</div><div class="lgd"><span><i class="lk" style="background:var(--ac)"></i>Task bar (phase colour)</span><span><i class="lk" style="background:#000;opacity:.33"></i>Progress</span><span><i class="lk" style="background:var(--mu);opacity:.55;height:4px"></i>Baseline</span><span><i style="border-color:#dc2626"></i>Today</span></div><p class="sub gax">Columns adjust to the project length: days, weeks, months or quarters.</p></div></div>`;
+    today = `<div class="gx-td" style="left:calc(var(--lw) + (100% - var(--lw)) * ${(diff(lo, TD) + 0.5) / R})"><b>Today</b></div>`;
+  return `<div class="card gtl"><div class="gbx"><h3>Phase Analysis &amp; Gantt Chart</h3><h4>Details</h4>${phTable(p, ph, true)}<h4>Visual Timeline <span>· ${{ day: "Daily", week: "Weekly", month: "Monthly", quarter: "Quarterly" }[mode]} view</span></h4><div class="gsw"><div class="gx-t">${hdr}${grid}${rowsH}${today}</div></div><div class="lgd"><span><i class="lk" style="background:var(--ac)"></i>Task bar (phase colour)</span><span><i class="lk" style="background:#000;opacity:.33"></i>Progress</span><span><i class="lk" style="background:var(--mu);opacity:.55;height:4px"></i>Baseline</span><span><i style="border-color:#dc2626"></i>Today</span></div><p class="sub gax">Columns adjust to the project length: days, weeks, months or quarters.</p></div></div>`;
 }
 function report(p) {
   const ts = p.tasks;
@@ -1042,10 +1010,10 @@ function report(p) {
       return o;
     },
     G = [0, 25, 50, 75, 100];
-  const svg = `<svg viewBox="0 -16 760 248" class="sc"><g stroke="var(--bd)">${G.map((v) => `<line x1="44" x2="744" y1="${Y(v)}" y2="${Y(v)}"/>`).join("")}</g><g fill="var(--mu)" font-size="10" text-anchor="end">${G.map((v) => `<text x="38" y="${Y(v) + 3}">${v}%</text>`).join("")}</g><path d="${line(pS, pdd)}" fill="none" stroke="var(--mu)" stroke-width="1.5" stroke-dasharray="5 4"/><path d="${line(
+  const svg = `<svg viewBox="0 -16 760 248" class="sc"><g stroke="var(--bd)">${G.map((v) => `<line x1="44" x2="744" y1="${Y(v)}" y2="${Y(v)}"/>`).join("")}</g><g fill="var(--mu)" font-size="13" text-anchor="end">${G.map((v) => `<text x="38" y="${Y(v) + 3}">${v}%</text>`).join("")}</g><path d="${line(pS, pdd)}" fill="none" stroke="var(--mu)" stroke-width="1.5" stroke-dasharray="5 4"/><path d="${line(
     (t) => t.start,
     (t) => Math.max(1, t.days),
-  )}" fill="none" stroke="var(--ac)" stroke-width="2"/><line x1="${X(TD)}" x2="${X(TD)}" y1="0" y2="202" stroke="#dc2626" stroke-dasharray="3 3"/><circle cx="${X(TD)}" cy="${Y(act)}" r="5" fill="var(--tx)"/><g fill="var(--mu)" font-size="10"><text x="44" y="222">${fd(lo)}</text><text x="${Math.min(716, Math.max(52, X(TD)))}" y="-4" text-anchor="middle" fill="#dc2626" font-weight="600">Today</text><text x="744" y="222" text-anchor="end">${fd(hi)}</text></g></svg>`;
+  )}" fill="none" stroke="var(--ac)" stroke-width="2"/><line x1="${X(TD)}" x2="${X(TD)}" y1="0" y2="202" stroke="#dc2626" stroke-dasharray="3 3"/><circle cx="${X(TD)}" cy="${Y(act)}" r="5" fill="var(--tx)"/><g fill="var(--mu)" font-size="13"><text x="44" y="222">${fd(lo)}</text><text x="${Math.min(716, Math.max(52, X(TD)))}" y="-4" text-anchor="middle" fill="#dc2626" font-weight="600">Today</text><text x="744" y="222" text-anchor="end">${fd(hi)}</text></g></svg>`;
   const K = [
     [act + "%", "Actual Progress"],
     [pl + "%", "Planned to Date"],
