@@ -5366,7 +5366,8 @@ select {
  .rpt:not(.sm) .rgg{grid-template-columns:repeat(3,1fr)}
 }
 
-/* ===== 26 · Project report: compact minimalist layer (small type, hairlines, flat) ===== */
+/* ===== 26 · Printed project report only: compact minimalist layer ===== */
+@media print{
 .rpt:not(.sm){--lw:170px;--hl:.5px solid var(--bd);max-width:920px;font-size:8.5pt;line-height:1.45}
 /* header */
 .rpt:not(.sm) .rh{margin:0 0 12px;padding:0 0 8px;border-bottom:var(--hl)}
@@ -5458,15 +5459,6 @@ select {
 .rpt:not(.sm) .gx-t .gx-td{bottom:20px;border-left-width:1px}
 .rpt:not(.sm) .gx-t .gx-td::before{left:-3.5px;border-width:4px 3px 0}
 .rpt:not(.sm) .gx-t .gx-td b{margin-top:3px;font-size:7pt}
-/* input panel (screen only) */
-.rpt:not(.sm) .rin{margin:0 0 12px;border:var(--hl);border-radius:6px;background:none}
-.rpt:not(.sm) .rin>summary{padding:6px 10px;font-size:8.5pt;font-weight:600}
-.rpt:not(.sm) .rin>summary span{font-size:7.5pt}
-.rpt:not(.sm) .rib{padding:2px 10px 10px;gap:8px}
-.rpt:not(.sm) .rib label,.rpt:not(.sm) .rib .rt th{font-size:7.5pt}
-.rpt:not(.sm) .rib input,.rpt:not(.sm) .rib textarea,.rpt:not(.sm) .rib select{font-size:8pt;padding:3px 6px;border-width:.5px;border-radius:4px}
-.rpt:not(.sm) .rlh{font-size:8.5pt;margin-bottom:3px}
-@media print{
  .rpt:not(.sm){max-width:none;--lw:160px}
  .rpt:not(.sm) .kp>div:nth-child(4),.rpt:not(.sm) .kp.k4>div:nth-child(4){padding-left:10px;border-left:var(--hl)}
 }
