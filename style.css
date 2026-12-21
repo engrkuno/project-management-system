@@ -4485,3 +4485,75 @@ select {
 .jpm [data-savetpl] {
   display: none;
 }
+
+/* Optional Gantt chart in the project report */
+.gck {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.gck input,
+.ro main .gck input {
+  width: auto;
+  margin: 0;
+  pointer-events: auto;
+}
+.gtl h4 {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--mu);
+}
+.gtl h3 + h4 {
+  margin-top: 4px;
+}
+.gtl .gin {
+  padding-left: 22px;
+}
+.gtl .gph td {
+  background: color-mix(in srgb, var(--bd) 55%, transparent);
+}
+.gtl .ghl td {
+  background: color-mix(in srgb, #ec4899 14%, transparent);
+}
+.gsw {
+  overflow-x: auto;
+}
+.gsv {
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+  display: block;
+}
+.gax {
+  margin: 8px 0 0;
+  font-size: 11px;
+}
+@media print {
+  .gck {
+    display: none;
+  }
+  .gtl {
+    break-inside: auto;
+  }
+  .gtl h4,
+  .gsw {
+    break-after: avoid;
+    break-inside: avoid;
+  }
+}
+.gtl {
+  display: block;
+}
+.gtl .gbx {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.gtl .rt td:nth-child(4),
+.gtl .rt td:nth-child(5) {
+  white-space: nowrap;
+}
