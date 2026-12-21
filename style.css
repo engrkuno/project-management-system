@@ -5476,13 +5476,18 @@ select {
  .rpt:not(.sm) .dnl{flex:0 1 210px}
  .rpt:not(.sm) .hbr{grid-template-columns:80px minmax(0,1fr) 52px}
  .rpt:not(.sm) .sc{max-width:100%}
- /* headings and short blocks stay with their content across pages */
+ /* headings stay with the content that follows them */
  .rpt:not(.sm) h4{break-after:avoid}
- .rpt:not(.sm) .rs:not(:has(.gsw)){break-inside:avoid}
 }
 @media print{
  .rpt:not(.sm) .hbr{grid-template-columns:80px minmax(0,1fr) 68px}
  .rpt:not(.sm) .hbv{white-space:nowrap}
- /* keep the Gantt details and timeline together when they fit on one page */
- .rpt:not(.sm) .rs:has(.gsw){break-inside:avoid}
 }
+@media print{
+ /* continuous flow: long blocks may split across pages, only rows and small charts stay whole */
+ .rpt:not(.sm) .r2c>.r2w,.rpt:not(.sm) .gsw,.rpt:not(.sm) .gx-t{break-inside:auto}
+ .rpt:not(.sm) .r2c:has(>.r2w){display:block}
+ .rpt:not(.sm) .gx-r{break-inside:avoid}
+ .rpt:not(.sm) .gx-h{break-after:avoid}
+}
+@media print{.rpt:not(.sm) .gax{display:none}}
