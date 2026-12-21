@@ -4787,3 +4787,21 @@ select {
     grid-template-columns: repeat(2, minmax(220px, 1fr));
   }
 }
+.pht .nw {
+  white-space: nowrap;
+}
+.pht td,
+.pht th {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.pht .gph td {
+  border-top: 1px solid var(--bd);
+}
+.pht .pb {
+  min-width: 56px;
+}
+.pht td:nth-child(8),
+.pht .gph td:nth-child(2) {
+  white-space: nowrap;
+}
