@@ -5509,3 +5509,5 @@ select {
 /* timeline gridlines follow the month/week columns in the header */
 #gv .lane{background-image:none}
 #gv .lane .gx{position:absolute;top:0;bottom:0;border-left:1px solid var(--bd)}
+/* section narratives */
+.rpt:not(.sm) p.nar{margin:0 0 8px}
