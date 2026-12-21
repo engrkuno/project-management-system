@@ -1521,8 +1521,7 @@ document.addEventListener("click", (e) => {
 });
 $("#theme").onclick = () => {
   const r = document.documentElement,
-    d =
-      (r.dataset.theme || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light")) === "dark";
+    d = r.dataset.theme === "dark";
   r.dataset.theme = d ? "light" : "dark";
   LS.set("tf_theme", r.dataset.theme);
 };
