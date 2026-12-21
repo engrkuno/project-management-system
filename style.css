@@ -4517,7 +4517,7 @@ select {
   background: color-mix(in srgb, var(--bd) 55%, transparent);
 }
 .gtl .ghl td {
-  background: color-mix(in srgb, #ec4899 14%, transparent);
+  background: color-mix(in srgb, #dc2626 9%, transparent);
 }
 .gsw {
   overflow-x: auto;
@@ -4556,4 +4556,21 @@ select {
 .gtl .rt td:nth-child(4),
 .gtl .rt td:nth-child(5) {
   white-space: nowrap;
+}
+.gtl .lgd i.lk {
+  width: 18px;
+  height: 10px;
+  border: 0;
+  border-radius: 3px;
+  vertical-align: baseline;
+}
+.gtl .gph .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+.fl[data-f="In Progress"] {
+  color: #3b82f6;
 }
