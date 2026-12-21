@@ -796,6 +796,85 @@ function summary() {
 }
 /* ---------- 5.8 Report tab ---------- */
 
+/* ---------- Optional Gantt chart for the project report: Details table + Visual Timeline ---------- */
+function ganttReport(p) {
+  const ts = p.tasks;
+  if (!ts.length) return "";
+  const rows = [];
+  p.phases.forEach((h, pi) => {
+    const l = ts.filter((t) => t.ph === h.id);
+    if (!l.length) return;
+    const num = pi + (p.z ? 0 : 1),
+      w = l.reduce((a, t) => a + t.days, 0) || 1;
+    rows.push({
+      k: "ph",
+      id: "P" + num,
+      name: h.name,
+      color: h.color,
+      s: l.reduce((m, t) => (t.start < m ? t.start : m), l[0].start),
+      e: l.reduce((m, t) => (end(t) > m ? end(t) : m), end(l[0])),
+      days: w,
+      pct: Math.round(l.reduce((a, t) => a + t.days * t.pct, 0) / w),
+    });
+    l.forEach((t, j) =>
+      rows.push({
+        k: "t",
+        t,
+        id: `${num}.${j + 1}`,
+        name: t.name,
+        asg: t.asg,
+        color: h.color,
+        s: t.start,
+        e: end(t),
+        bs: pS(t),
+        be: pE(t),
+        days: t.days,
+        pct: t.pct,
+        late: t.pct < 100 && end(t) < TD,
+      }),
+    );
+  });
+  const dts = rows.flatMap((r) => [r.s, r.e, r.bs, r.be].filter(Boolean)).concat(TD),
+    lo = dts.reduce((a, b) => (a < b ? a : b)),
+    hi = dts.reduce((a, b) => (a > b ? a : b)),
+    R = diff(lo, hi) + 1,
+    step = [1, 2, 3, 5, 7, 10, 14, 15, 30, 60, 90, 180, 365].find((x) => R / x <= 12) || 365;
+  const L = 170,
+    W = 560,
+    RH = 22,
+    T = 34,
+    X = (d) => L + (diff(lo, d) / R) * W,
+    H = T + rows.length * RH + 30,
+    short = (n, m) => (n.length > m ? n.slice(0, m - 1) + "…" : n),
+    sc = (r) => (r.pct >= 100 ? "#16a34a" : r.late ? "#dc2626" : r.pct > 0 ? "#3b82f6" : "#94a3b8");
+  let g = "";
+  for (let i = 0; i <= R; i += step) {
+    const x = L + (i / R) * W;
+    g += `<line x1="${x}" x2="${x}" y1="${T - 6}" y2="${H - 24}" stroke="var(--bd)"/><text x="${x}" y="${T - 16}" text-anchor="middle">${i}</text><text x="${x}" y="${H - 10}" text-anchor="middle">${fmtD(addD(lo, i), { month: "short", day: "numeric" })}</text>`;
+  }
+  const body = rows
+    .map((r, i) => {
+      const y = T + i * RH,
+        x1 = X(r.s),
+        x2 = Math.max(x1 + 3, X(addD(r.e, 1)));
+      if (r.k === "ph")
+        return `<text x="6" y="${y + 15}" font-weight="700" fill="var(--tx)">${esc(short(r.name, 24))}</text><rect x="${x1}" y="${y + 7}" width="${x2 - x1}" height="6" rx="1" fill="var(--tx)"/><path d="M${x1} ${y + 5}v10M${x2} ${y + 5}v10" stroke="var(--tx)" stroke-width="2"/>`;
+      const c = sc(r),
+        fw = ((x2 - x1) * r.pct) / 100;
+      return `<text x="14" y="${y + 15}" fill="var(--tx)">${esc(short(r.name, 24))}</text><rect x="${x1}" y="${y + 3}" width="${x2 - x1}" height="13" rx="3" fill="${c}" opacity=".28"/><rect x="${x1}" y="${y + 3}" width="${fw}" height="13" rx="3" fill="${c}"/><rect x="${x1}" y="${y + 3}" width="${x2 - x1}" height="13" rx="3" fill="none" stroke="${c}"/><line x1="${X(r.bs)}" x2="${X(addD(r.be, 1))}" y1="${y + 19}" y2="${y + 19}" stroke="var(--mu)" stroke-width="2" stroke-dasharray="3 2"/>`;
+    })
+    .join("");
+  const svg = `<svg viewBox="0 0 ${L + W + 10} ${H}" class="gsv" font-size="10" fill="var(--mu)" role="img" aria-label="Gantt timeline"><g>${g}</g>${rows.map((r, i) => (r.k === "ph" ? `<rect x="0" y="${T + i * RH}" width="${L + W + 10}" height="${RH}" fill="var(--bd)" opacity=".35"/>` : "")).join("")}${body}<line x1="${X(TD)}" x2="${X(TD)}" y1="${T - 8}" y2="${H - 24}" stroke="#dc2626" stroke-dasharray="3 3"/></svg>`;
+  const stt = (r) => (r.pct >= 100 ? "Complete" : r.late ? "Overdue" : r.pct > 0 ? "In Progress" : "Not Started"),
+    tr = rows
+      .map((r) =>
+        r.k === "ph"
+          ? `<tr class="gph"><td>${r.id}</td><td colspan="2"><b>${esc(r.name)}</b></td><td>${fd(r.s)}</td><td>${fd(r.e)}</td><td class="n">${r.days}</td><td class="n">${r.pct}%</td><td></td></tr>`
+          : `<tr${r.late ? ' class="ghl"' : ""}><td>${r.id}</td><td class="gin">${esc(r.name)}</td><td>${esc(r.asg || "—")}</td><td>${fd(r.s)}</td><td>${fd(r.e)}</td><td class="n">${r.days}</td><td class="n">${r.pct}%</td><td>${stt(r)}</td></tr>`,
+      )
+      .join("");
+  return `<div class="card gtl"><div class="gbx"><h3>Gantt Chart</h3><h4>Details</h4><table class="rt"><thead><tr><th>ID</th><th>Task Name</th><th>Assignee</th><th>Start</th><th>Finish</th><th class="n">Days</th><th class="n">Progress</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table><h4>Visual Timeline</h4><div class="gsw">${svg}</div><div class="lgd"><span><i style="border-color:#16a34a"></i>Complete</span><span><i style="border-color:#3b82f6"></i>In Progress</span><span><i style="border-color:#dc2626"></i>Overdue</span><span><i style="border-color:#94a3b8"></i>Not Started</span><span><i style="border-color:var(--tx)"></i>Phase</span><span><i style="border-color:var(--mu);border-top-style:dashed"></i>Baseline</span><span><i style="border-color:#dc2626;border-top-style:dashed"></i>Today</span></div><p class="sub gax">Top axis: days from project start. Bottom axis: dates.</p></div></div>`;
+}
 function report(p) {
   const ts = p.tasks;
   if (!ts.length) return '<div class="card"><p class="sub">Add tasks to generate a report.</p></div>';
@@ -918,12 +997,13 @@ function report(p) {
   ];
   const fl = (x, c) => `<span class="fl" data-f="${x}">${c || x}</span>`,
     rg = (a, b) => fd(a) + " – " + fd(b);
-  return `<div class="rpt"><div class="tool"><button class="btn p" id="prr">🖨 Print Report</button></div>
+  return `<div class="rpt"><div class="tool"><button class="btn p" id="prr">🖨 Print Report</button><label class="gck"><input type="checkbox" data-rpg${S.rpg ? " checked" : ""}> Include Gantt chart</label></div>
  <div class="rh"><div><h2>${esc(p.name)}</h2><span class="sub">Project status report · generated ${fd(TD)}</span></div><dl class="rm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Priority</dt><dd>${esc(p.pri || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Schedule</dt><dd>${rg(s0, e0)}</dd></div></dl></div>
  <div class="kp">${K.map((k) => `<div><b${k[2] ? ' class="od"' : ""}>${k[0]}</b><span>${k[1]}</span></div>`).join("")}</div>
  <div class="card"><h3>Key Findings</h3><ul class="ins">${ins.map((x) => `<li>${x}</li>`).join("")}</ul></div>
  <div class="card"><h3>Progress Curve (Cumulative % Complete)</h3>${svg}<div class="lgd"><span><i style="border-color:var(--mu);border-top-style:dashed"></i>Baseline Plan</span><span><i style="border-color:var(--ac)"></i>Current Schedule</span><span><i style="border-color:var(--tx)"></i>Actual Progress today (${act}%)</span></div></div>
  <div class="card"><h3>Phase Analysis</h3><table class="rt"><thead><tr><th>Phase</th><th class="n">Tasks</th><th>Baseline</th><th>Current</th><th class="n">Days Plan/Actual</th><th class="n">Finish Var.</th><th>Progress (Actual/Planned)</th><th>Status</th></tr></thead><tbody>${ph.map((x) => `<tr><td><b>${esc(x.h.name)}</b></td><td class="n">${x.n}</td><td>${rg(x.ps, x.pe)}</td><td>${rg(x.as, x.ae)}</td><td class="n">${x.pd} / ${x.ad}</td><td class="n ${x.ev > 0 ? "od" : ""}">${x.ev > 0 ? "+" : ""}${x.ev} d</td><td><div class="pb"><i style="width:${x.g}%;background:${x.h.color}"></i></div>${x.g}% / ${x.q}%</td><td>${fl(x.fl)}</td></tr>`).join("")}</tbody></table></div>
+ ${S.rpg ? ganttReport(p) : ""}
  <div class="card"><h3>Workload by Assignee</h3><table class="rt"><thead><tr><th>Assignee</th><th class="n">Tasks</th><th class="n">Days</th><th>Share of Effort</th><th class="n">Avg. Progress</th><th class="n">In Progress</th><th class="n">Overdue</th><th>Next Due</th></tr></thead><tbody>${wr.map(([k, o]) => `<tr><td><b>${esc(k)}</b></td><td class="n">${o.n}</td><td class="n">${o.d}</td><td><div class="pb"><i style="width:${Math.round((o.d / W) * 100)}%"></i></div>${Math.round((o.d / W) * 100)}%</td><td class="n">${Math.round(o.w / o.d)}%</td><td class="n">${o.ip}</td><td class="n ${o.od ? "od" : ""}">${o.od}</td><td>${o.nx ? fd(o.nx) : "—"}</td></tr>`).join("")}</tbody></table></div>
  <div class="card"><h3>Items Needing Attention</h3>${at.length ? `<table class="rt"><thead><tr><th>Task</th><th>Phase</th><th>Assignee</th><th>Due</th><th class="n">%</th><th>Flags</th></tr></thead><tbody>${at.map(({ t, f }) => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(phName(p, t.ph))}</td><td>${esc(t.asg || "—")}</td><td>${fd(end(t))}</td><td class="n">${t.pct}%</td><td>${f.map((x) => fl(x[0], x[0] + ": " + x[1])).join("")}</td></tr>`).join("")}</tbody></table>` : '<p class="sub">Nothing flagged. All open tasks are on schedule.</p>'}</div></div>`;
 }
@@ -1236,6 +1316,12 @@ document.addEventListener("keydown", (e) => {
   }
 });
 document.addEventListener("change", (e) => {
+  if (e.target.dataset && e.target.dataset.rpg !== undefined) {
+    S.rpg = e.target.checked;
+    LS.set(window.TF_DEMO ? "taskflow_demo" : "taskflow", JSON.stringify(S));
+    render();
+    return;
+  }
   const el = e.target,
     D = el.dataset,
     tr = el.closest("tr[data-t]");
