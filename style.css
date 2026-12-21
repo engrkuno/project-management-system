@@ -5495,3 +5495,17 @@ select {
 @media print{
  .rpt:not(.sm) .r2c:has(>.r2w)>:not(.r2w){display:none}
 }
+
+/* ===== 29 · Gantt & Tasks: Details on top, Visual Timeline underneath ===== */
+.gsec{margin:0 0 6px;font-size:11pt;font-weight:600;color:var(--tx)}
+#gw + .gsec{margin-top:16px}
+#gw,#gv{max-height:72vh!important}
+#gv thead tr.gcol th,#gw thead tr.gcol th{top:0}
+.sheet h3{margin:0;padding:0 8px;display:flex;align-items:flex-end;font-size:12px;font-weight:700;color:#111}
+.sheet .sec{position:relative}
+.sheet .sec .hd{position:relative}
+.sheet .sec .gls{top:0}
+@media print{body.printing #app .gsec{display:none!important}body.printing #gv{display:none!important}}
+/* timeline gridlines follow the month/week columns in the header */
+#gv .lane{background-image:none}
+#gv .lane .gx{position:absolute;top:0;bottom:0;border-left:1px solid var(--bd)}
