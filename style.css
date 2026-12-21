@@ -5462,3 +5462,27 @@ select {
  .rpt:not(.sm){max-width:none;--lw:160px}
  .rpt:not(.sm) .kp>div:nth-child(4),.rpt:not(.sm) .kp.k4>div:nth-child(4){padding-left:10px;border-left:var(--hl)}
 }
+
+/* ===== 27 · Printed project report: alignment and arrangement ===== */
+@media print{
+ /* one two-column grid for chart pairs; tables take the full width, their chart sits below */
+ .rpt:not(.sm) .r2c,.rpt:not(.sm) .r2c:has(>.r2w:first-child:not(:only-child)){grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 28px}
+ .rpt:not(.sm) .r2c>.r2w,.rpt:not(.sm) .r2c>.r2w:first-child{grid-column:1/-1}
+ /* health dimensions in one even row */
+ .rpt:not(.sm) .rgg{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0 14px}
+ .rpt:not(.sm) .rgg>div{align-content:start}
+ /* legends beside their donut, bars starting on the same line */
+ .rpt:not(.sm) .rdn{flex-wrap:nowrap}
+ .rpt:not(.sm) .dnl{flex:0 1 210px}
+ .rpt:not(.sm) .hbr{grid-template-columns:80px minmax(0,1fr) 52px}
+ .rpt:not(.sm) .sc{max-width:100%}
+ /* headings and short blocks stay with their content across pages */
+ .rpt:not(.sm) h4{break-after:avoid}
+ .rpt:not(.sm) .rs:not(:has(.gsw)){break-inside:avoid}
+}
+@media print{
+ .rpt:not(.sm) .hbr{grid-template-columns:80px minmax(0,1fr) 68px}
+ .rpt:not(.sm) .hbv{white-space:nowrap}
+ /* keep the Gantt details and timeline together when they fit on one page */
+ .rpt:not(.sm) .rs:has(.gsw){break-inside:avoid}
+}
