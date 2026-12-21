@@ -5491,3 +5491,7 @@ select {
  .rpt:not(.sm) .gx-h{break-after:avoid}
 }
 @media print{.rpt:not(.sm) .gax{display:none}}
+/* ===== 28 · Printed project report: drop charts that only repeat the table above them ===== */
+@media print{
+ .rpt:not(.sm) .r2c:has(>.r2w)>:not(.r2w){display:none}
+}
