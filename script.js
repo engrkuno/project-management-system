@@ -798,13 +798,15 @@ function summary() {
 
 /* ---------- One table for phases and (optionally) their tasks: phase analysis + Gantt details ---------- */
 function phTable(p, ph, withTasks) {
-  const rg = (a, b) => `<span class="nw">${fd(a)} – ${fd(b)}</span>`,
+  const sd = (d, y) => fmtD(d, { month: "short", day: "numeric", ...(y ? { year: "numeric" } : {}) }),
+    rg = (a, b) =>
+      `<span class="nw">${a.slice(0, 4) === b.slice(0, 4) ? sd(a) : sd(a, 1)} – ${sd(b, 1)}</span>`,
     vr = (v) => `<td class="n ${v > 0 ? "od" : ""}">${v > 0 ? "+" : ""}${v} d</td>`,
     st = (t) => (t.pct >= 100 ? "Complete" : t.pct < 100 && end(t) < TD ? "Overdue" : t.pct > 0 ? "In Progress" : "To Do");
   const body = ph
     .map((x) => {
       const num = p.phases.indexOf(x.h) + (p.z ? 0 : 1),
-        head = `<tr class="gph"><td>P${num}</td><td><i class="dot" style="background:${x.h.color}"></i><b>${esc(x.h.name)}</b>${withTasks ? "" : ` <span class="sub">· ${x.n} task${x.n === 1 ? "" : "s"}</span>`}</td><td>${withTasks ? `<span class="sub">${x.n} task${x.n === 1 ? "" : "s"}</span>` : ""}</td><td>${rg(x.ps, x.pe)}</td><td>${rg(x.as, x.ae)}</td><td class="n">${x.pd} / ${x.ad}</td>${vr(x.ev)}<td><div class="pb"><i style="width:${x.g}%;background:${x.h.color}"></i></div>${x.g}% / ${x.q}%</td><td><span class="fl" data-f="${x.fl}">${x.fl}</span></td></tr>`;
+        head = `<tr class="gph"><td>P${num}</td><td><i class="dot" style="background:${x.h.color}"></i><b>${esc(x.h.name)}</b>${withTasks ? "" : ` <span class="sub">· ${x.n} task${x.n === 1 ? "" : "s"}</span>`}</td><td>${withTasks ? `<span class="sub">${x.n} task${x.n === 1 ? "" : "s"}</span>` : ""}</td><td>${rg(x.ps, x.pe)}</td><td>${rg(x.as, x.ae)}</td><td class="n">${x.pd} / ${x.ad}</td>${vr(x.ev)}<td><div class="pc"><div class="pb"><i style="width:${x.g}%;background:${x.h.color}"></i></div><span>${x.g}% / ${x.q}%</span></div></td><td><span class="fl" data-f="${x.fl}">${x.fl}</span></td></tr>`;
       if (!withTasks) return head;
       return (
         head +
@@ -812,13 +814,13 @@ function phTable(p, ph, withTasks) {
           .filter((t) => t.ph === x.h.id)
           .map((t, j) => {
             const late = t.pct < 100 && end(t) < TD;
-            return `<tr${late ? ' class="ghl"' : ""}><td>${num}.${j + 1}</td><td class="gin">${esc(t.name)}</td><td>${esc(t.asg || "—")}</td><td>${rg(pS(t), pE(t))}</td><td>${rg(t.start, end(t))}</td><td class="n">${pD(t)} / ${t.days}</td>${vr(diff(pE(t), end(t)))}<td><div class="pb"><i style="width:${t.pct}%;background:${x.h.color}"></i></div>${t.pct}%</td><td><span class="fl" data-f="${st(t)}">${st(t)}</span></td></tr>`;
+            return `<tr${late ? ' class="ghl"' : ""}><td>${num}.${j + 1}</td><td class="gin">${esc(t.name)}</td><td>${esc(t.asg || "—")}</td><td>${rg(pS(t), pE(t))}</td><td>${rg(t.start, end(t))}</td><td class="n">${pD(t)} / ${t.days}</td>${vr(diff(pE(t), end(t)))}<td><div class="pc"><div class="pb"><i style="width:${t.pct}%;background:${x.h.color}"></i></div><span>${t.pct}%</span></div></td><td><span class="fl" data-f="${st(t)}">${st(t)}</span></td></tr>`;
           })
           .join("")
       );
     })
     .join("");
-  return `<table class="rt pht"><thead><tr><th>ID</th><th>Phase${withTasks ? " / Task" : ""}</th><th>${withTasks ? "Assignee" : ""}</th><th>Baseline</th><th>Current</th><th class="n">Days Plan / Actual</th><th class="n">Finish Var.</th><th>Progress${withTasks ? "" : " (Actual / Planned)"}</th><th>Status</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<div class="tsc"><table class="rt pht"><thead><tr><th>ID</th><th>Phase${withTasks ? " / Task" : ""}</th><th>${withTasks ? "Assignee" : ""}</th><th>Baseline</th><th>Current</th><th class="n">Days<br>Plan / Actual</th><th class="n">Finish<br>Var.</th><th>Progress${withTasks ? "" : " (Actual / Planned)"}</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 /* ---------- Optional Gantt chart for the project report: Details table + Visual Timeline ---------- */
 function ganttReport(p, ph) {
@@ -922,15 +924,15 @@ function ganttReport(p, ph) {
           d = `M${x1} ${by}H${x2 - tip}L${x2} ${by + h / 2}L${x2 - tip} ${by + h}H${x1}Z`,
           fw = ((x2 - x1) * r.pct) / 100,
           w = x2 - x1 - tip,
-          tx = w > 120 ? `${sd(r.s)} – ${sd(r.e)} · ${r.pct}%` : w > 28 ? r.pct + "%" : "";
+          tx = w > 28 ? r.pct + "%" : "";
         defs += `<clipPath id="gc${i}"><path d="${d}"/></clipPath>`;
         return `<text x="16" y="${y + 17}" style="fill:var(--tx)">${esc(short(r.name, 24))}</text><g clip-path="url(#gc${i})"><path d="${d}" fill="${r.color}"/><rect x="${x1}" y="${by}" width="${fw}" height="${h}" fill="#000" opacity=".33"/></g>${tx ? `<text x="${x1 + 7}" y="${by + 12}" fill="#fff" font-size="9.5" font-weight="600">${tx}</text>` : ""}<rect x="${X(r.bs)}" y="${y + 22}" width="${Math.max(3, X(addD(r.be, 1)) - X(r.bs))}" height="3" rx="1.5" style="fill:var(--mu)" opacity=".55"/>`;
       })
       .join(""),
     tdx = X(TD),
     today = `<line x1="${tdx}" x2="${tdx}" y1="${HH}" y2="${H - 26}" stroke="#dc2626" stroke-width="1.5"/><path d="M${tdx - 6} ${HH - 1}h12l-6 9z" fill="#dc2626"/><text x="${tdx}" y="${H - 10}" text-anchor="middle" fill="#dc2626" font-size="10" font-weight="600">▲ Today</text>`,
-    svg = `<svg viewBox="0 0 ${TW} ${H}" class="gsv" font-size="10.5" role="img" aria-label="Gantt timeline"><defs>${defs}</defs>${stripes}${vlines}${head}${body}${today}</svg>`;
-  return `<div class="card gtl"><div class="gbx"><h3>Phase Analysis &amp; Gantt Chart</h3><h4>Details</h4>${phTable(p, ph, true)}<h4>Visual Timeline <span>· ${{day:"Daily",week:"Weekly",month:"Monthly",quarter:"Quarterly"}[mode]} view</span></h4><div class="gsw">${svg}</div><div class="lgd"><span><i class="lk" style="background:var(--ac)"></i>Phase colour = task bar</span><span><i class="lk" style="background:#000;opacity:.33"></i>Progress</span><span><i class="lk" style="background:var(--mu);opacity:.55;height:4px"></i>Baseline</span><span><i style="border-color:#dc2626"></i>Today</span></div><p class="sub gax">Columns adjust to the project length: days, weeks, months or quarters.</p></div></div>`;
+    svg = `<svg viewBox="0 0 ${TW} ${H}" class="gsv" font-size="11" role="img" aria-label="Gantt timeline"><defs>${defs}</defs>${stripes}${vlines}${head}${body}${today}</svg>`;
+  return `<div class="card gtl"><div class="gbx"><h3>Phase Analysis &amp; Gantt Chart</h3><h4>Details</h4>${phTable(p, ph, true)}<h4>Visual Timeline <span>· ${{day:"Daily",week:"Weekly",month:"Monthly",quarter:"Quarterly"}[mode]} view</span></h4><div class="gsw">${svg}</div><div class="lgd"><span><i class="lk" style="background:var(--ac)"></i>Task bar (phase colour)</span><span><i class="lk" style="background:#000;opacity:.33"></i>Progress</span><span><i class="lk" style="background:var(--mu);opacity:.55;height:4px"></i>Baseline</span><span><i style="border-color:#dc2626"></i>Today</span></div><p class="sub gax">Columns adjust to the project length: days, weeks, months or quarters.</p></div></div>`;
 }
 function report(p) {
   const ts = p.tasks;
@@ -1060,7 +1062,7 @@ function report(p) {
  <div class="card"><h3>Key Findings</h3><ul class="ins">${ins.map((x) => `<li>${x}</li>`).join("")}</ul></div>
  <div class="card"><h3>Progress Curve (Cumulative % Complete)</h3>${svg}<div class="lgd"><span><i style="border-color:var(--mu);border-top-style:dashed"></i>Baseline Plan</span><span><i style="border-color:var(--ac)"></i>Current Schedule</span><span><i style="border-color:var(--tx)"></i>Actual Progress today (${act}%)</span></div></div>
  ${S.rpg ? ganttReport(p, ph) : `<div class="card"><h3>Phase Analysis</h3>${phTable(p, ph, false)}</div>`}
- <div class="card"><h3>Workload by Assignee</h3><table class="rt"><thead><tr><th>Assignee</th><th class="n">Tasks</th><th class="n">Days</th><th>Share of Effort</th><th class="n">Avg. Progress</th><th class="n">In Progress</th><th class="n">Overdue</th><th>Next Due</th></tr></thead><tbody>${wr.map(([k, o]) => `<tr><td><b>${esc(k)}</b></td><td class="n">${o.n}</td><td class="n">${o.d}</td><td><div class="pb"><i style="width:${Math.round((o.d / W) * 100)}%"></i></div>${Math.round((o.d / W) * 100)}%</td><td class="n">${Math.round(o.w / o.d)}%</td><td class="n">${o.ip}</td><td class="n ${o.od ? "od" : ""}">${o.od}</td><td>${o.nx ? fd(o.nx) : "—"}</td></tr>`).join("")}</tbody></table></div>
+ <div class="card"><h3>Workload by Assignee</h3><table class="rt"><thead><tr><th>Assignee</th><th class="n">Tasks</th><th class="n">Days</th><th>Share of Effort</th><th class="n">Avg. Progress</th><th class="n">In Progress</th><th class="n">Overdue</th><th>Next Due</th></tr></thead><tbody>${wr.map(([k, o]) => `<tr><td><b>${esc(k)}</b></td><td class="n">${o.n}</td><td class="n">${o.d}</td><td><div class="pc"><div class="pb"><i style="width:${Math.round((o.d / W) * 100)}%"></i></div><span>${Math.round((o.d / W) * 100)}%</span></div></td><td class="n">${Math.round(o.w / o.d)}%</td><td class="n">${o.ip}</td><td class="n ${o.od ? "od" : ""}">${o.od}</td><td>${o.nx ? fd(o.nx) : "—"}</td></tr>`).join("")}</tbody></table></div>
  <div class="card"><h3>Items Needing Attention</h3>${at.length ? `<table class="rt"><thead><tr><th>Task</th><th>Phase</th><th>Assignee</th><th>Due</th><th class="n">%</th><th>Flags</th></tr></thead><tbody>${at.map(({ t, f }) => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(phName(p, t.ph))}</td><td>${esc(t.asg || "—")}</td><td>${fd(end(t))}</td><td class="n">${t.pct}%</td><td>${f.map((x) => fl(x[0], x[0] + ": " + x[1])).join("")}</td></tr>`).join("")}</tbody></table>` : '<p class="sub">Nothing flagged. All open tasks are on schedule.</p>'}</div></div>`;
 }
 /* ---------- 5.9 Project page: header, tabs, Gantt toolbar and sizing ---------- */
