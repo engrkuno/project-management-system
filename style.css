@@ -5511,3 +5511,27 @@ select {
 #gv .lane .gx{position:absolute;top:0;bottom:0;border-left:1px solid var(--bd)}
 /* section narratives */
 .rpt:not(.sm) p.nar{margin:0 0 8px}
+
+/* ===== 30 · Overall layout: compact, consistent screen spacing and print finishing ===== */
+@media screen{
+ body{font-size:13px}
+ main{padding-top:16px}
+ main>*{max-width:1360px;margin-left:auto;margin-right:auto}
+ .btn{font-size:12.5px;padding:6px 14px;min-height:0}
+ .card{padding:14px 16px;border-radius:10px;box-shadow:none;border:1px solid var(--bd)}
+ /* dashboard */
+ .db-h{margin-bottom:10px}
+ .kpi{gap:10px}
+ .kpi .kx{padding:12px 14px;border-radius:10px;box-shadow:none;border:1px solid var(--bd);min-height:0}
+ .kpi .kx .ic{width:26px;height:26px;margin-bottom:6px}
+ .kpi .kx b{font-size:22px;line-height:1.2}
+ .tkg .tk{min-height:0;padding:12px;border-radius:10px}
+ .rgw svg{max-width:150px;height:auto}
+ /* project page: tabs and Gantt tools on one line */
+ .trow{align-items:center;flex-wrap:wrap;gap:8px}
+ .trow .gtl{display:flex;flex-direction:row;align-items:center;gap:8px;margin-left:auto}
+}
+@media print{
+ @page{@bottom-right{content:"Page " counter(page) " of " counter(pages);font-size:7pt;color:#667}}
+ .rpt:not(.sm) .rh{border-bottom:1.5px solid var(--ac)}
+}
