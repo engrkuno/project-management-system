@@ -796,8 +796,32 @@ function summary() {
 }
 /* ---------- 5.8 Report tab ---------- */
 
+/* ---------- One table for phases and (optionally) their tasks: phase analysis + Gantt details ---------- */
+function phTable(p, ph, withTasks) {
+  const rg = (a, b) => `<span class="nw">${fd(a)} – ${fd(b)}</span>`,
+    vr = (v) => `<td class="n ${v > 0 ? "od" : ""}">${v > 0 ? "+" : ""}${v} d</td>`,
+    st = (t) => (t.pct >= 100 ? "Complete" : t.pct < 100 && end(t) < TD ? "Overdue" : t.pct > 0 ? "In Progress" : "To Do");
+  const body = ph
+    .map((x) => {
+      const num = p.phases.indexOf(x.h) + (p.z ? 0 : 1),
+        head = `<tr class="gph"><td>P${num}</td><td><i class="dot" style="background:${x.h.color}"></i><b>${esc(x.h.name)}</b>${withTasks ? "" : ` <span class="sub">· ${x.n} task${x.n === 1 ? "" : "s"}</span>`}</td><td>${withTasks ? `<span class="sub">${x.n} task${x.n === 1 ? "" : "s"}</span>` : ""}</td><td>${rg(x.ps, x.pe)}</td><td>${rg(x.as, x.ae)}</td><td class="n">${x.pd} / ${x.ad}</td>${vr(x.ev)}<td><div class="pb"><i style="width:${x.g}%;background:${x.h.color}"></i></div>${x.g}% / ${x.q}%</td><td><span class="fl" data-f="${x.fl}">${x.fl}</span></td></tr>`;
+      if (!withTasks) return head;
+      return (
+        head +
+        p.tasks
+          .filter((t) => t.ph === x.h.id)
+          .map((t, j) => {
+            const late = t.pct < 100 && end(t) < TD;
+            return `<tr${late ? ' class="ghl"' : ""}><td>${num}.${j + 1}</td><td class="gin">${esc(t.name)}</td><td>${esc(t.asg || "—")}</td><td>${rg(pS(t), pE(t))}</td><td>${rg(t.start, end(t))}</td><td class="n">${pD(t)} / ${t.days}</td>${vr(diff(pE(t), end(t)))}<td><div class="pb"><i style="width:${t.pct}%;background:${x.h.color}"></i></div>${t.pct}%</td><td><span class="fl" data-f="${st(t)}">${st(t)}</span></td></tr>`;
+          })
+          .join("")
+      );
+    })
+    .join("");
+  return `<table class="rt pht"><thead><tr><th>ID</th><th>Phase${withTasks ? " / Task" : ""}</th><th>${withTasks ? "Assignee" : ""}</th><th>Baseline</th><th>Current</th><th class="n">Days Plan / Actual</th><th class="n">Finish Var.</th><th>Progress${withTasks ? "" : " (Actual / Planned)"}</th><th>Status</th></tr></thead><tbody>${body}</tbody></table>`;
+}
 /* ---------- Optional Gantt chart for the project report: Details table + Visual Timeline ---------- */
-function ganttReport(p) {
+function ganttReport(p, ph) {
   const ts = p.tasks;
   if (!ts.length) return "";
   const rows = [];
@@ -906,16 +930,7 @@ function ganttReport(p) {
     tdx = X(TD),
     today = `<line x1="${tdx}" x2="${tdx}" y1="${HH}" y2="${H - 26}" stroke="#dc2626" stroke-width="1.5"/><path d="M${tdx - 6} ${HH - 1}h12l-6 9z" fill="#dc2626"/><text x="${tdx}" y="${H - 10}" text-anchor="middle" fill="#dc2626" font-size="10" font-weight="600">▲ Today</text>`,
     svg = `<svg viewBox="0 0 ${TW} ${H}" class="gsv" font-size="10.5" role="img" aria-label="Gantt timeline"><defs>${defs}</defs>${stripes}${vlines}${head}${body}${today}</svg>`;
-  const stt = (r) => (r.pct >= 100 ? "Complete" : r.late ? "Overdue" : r.pct > 0 ? "In Progress" : "To Do"),
-    pill = (r) => `<span class="fl" data-f="${stt(r)}">${stt(r)}</span>`,
-    tr = rows
-      .map((r) =>
-        r.k === "ph"
-          ? `<tr class="gph"><td>${r.id}</td><td colspan="2"><i class="dot" style="background:${r.color}"></i><b>${esc(r.name)}</b></td><td>${fd(r.s)}</td><td>${fd(r.e)}</td><td class="n">${r.days}</td><td class="n">${r.pct}%</td><td></td></tr>`
-          : `<tr${r.late ? ' class="ghl"' : ""}><td>${r.id}</td><td class="gin">${esc(r.name)}</td><td>${esc(r.asg || "—")}</td><td>${fd(r.s)}</td><td>${fd(r.e)}</td><td class="n">${r.days}</td><td class="n">${r.pct}%</td><td>${pill(r)}</td></tr>`,
-      )
-      .join("");
-  return `<div class="card gtl"><div class="gbx"><h3>Gantt Chart</h3><h4>Details</h4><table class="rt"><thead><tr><th>ID</th><th>Task Name</th><th>Assignee</th><th>Start</th><th>Finish</th><th class="n">Days</th><th class="n">Progress</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table><h4>Visual Timeline <span>· ${{day:"Daily",week:"Weekly",month:"Monthly",quarter:"Quarterly"}[mode]} view</span></h4><div class="gsw">${svg}</div><div class="lgd"><span><i class="lk" style="background:var(--ac)"></i>Phase colour = task bar</span><span><i class="lk" style="background:#000;opacity:.33"></i>Progress</span><span><i class="lk" style="background:var(--mu);opacity:.55;height:4px"></i>Baseline</span><span><i style="border-color:#dc2626"></i>Today</span></div><p class="sub gax">Columns adjust to the project length: days, weeks, months or quarters.</p></div></div>`;
+  return `<div class="card gtl"><div class="gbx"><h3>Phase Analysis &amp; Gantt Chart</h3><h4>Details</h4>${phTable(p, ph, true)}<h4>Visual Timeline <span>· ${{day:"Daily",week:"Weekly",month:"Monthly",quarter:"Quarterly"}[mode]} view</span></h4><div class="gsw">${svg}</div><div class="lgd"><span><i class="lk" style="background:var(--ac)"></i>Phase colour = task bar</span><span><i class="lk" style="background:#000;opacity:.33"></i>Progress</span><span><i class="lk" style="background:var(--mu);opacity:.55;height:4px"></i>Baseline</span><span><i style="border-color:#dc2626"></i>Today</span></div><p class="sub gax">Columns adjust to the project length: days, weeks, months or quarters.</p></div></div>`;
 }
 function report(p) {
   const ts = p.tasks;
@@ -1044,8 +1059,7 @@ function report(p) {
  <div class="kp">${K.map((k) => `<div><b${k[2] ? ' class="od"' : ""}>${k[0]}</b><span>${k[1]}</span></div>`).join("")}</div>
  <div class="card"><h3>Key Findings</h3><ul class="ins">${ins.map((x) => `<li>${x}</li>`).join("")}</ul></div>
  <div class="card"><h3>Progress Curve (Cumulative % Complete)</h3>${svg}<div class="lgd"><span><i style="border-color:var(--mu);border-top-style:dashed"></i>Baseline Plan</span><span><i style="border-color:var(--ac)"></i>Current Schedule</span><span><i style="border-color:var(--tx)"></i>Actual Progress today (${act}%)</span></div></div>
- <div class="card"><h3>Phase Analysis</h3><table class="rt"><thead><tr><th>Phase</th><th class="n">Tasks</th><th>Baseline</th><th>Current</th><th class="n">Days Plan/Actual</th><th class="n">Finish Var.</th><th>Progress (Actual/Planned)</th><th>Status</th></tr></thead><tbody>${ph.map((x) => `<tr><td><b>${esc(x.h.name)}</b></td><td class="n">${x.n}</td><td>${rg(x.ps, x.pe)}</td><td>${rg(x.as, x.ae)}</td><td class="n">${x.pd} / ${x.ad}</td><td class="n ${x.ev > 0 ? "od" : ""}">${x.ev > 0 ? "+" : ""}${x.ev} d</td><td><div class="pb"><i style="width:${x.g}%;background:${x.h.color}"></i></div>${x.g}% / ${x.q}%</td><td>${fl(x.fl)}</td></tr>`).join("")}</tbody></table></div>
- ${S.rpg ? ganttReport(p) : ""}
+ ${S.rpg ? ganttReport(p, ph) : `<div class="card"><h3>Phase Analysis</h3>${phTable(p, ph, false)}</div>`}
  <div class="card"><h3>Workload by Assignee</h3><table class="rt"><thead><tr><th>Assignee</th><th class="n">Tasks</th><th class="n">Days</th><th>Share of Effort</th><th class="n">Avg. Progress</th><th class="n">In Progress</th><th class="n">Overdue</th><th>Next Due</th></tr></thead><tbody>${wr.map(([k, o]) => `<tr><td><b>${esc(k)}</b></td><td class="n">${o.n}</td><td class="n">${o.d}</td><td><div class="pb"><i style="width:${Math.round((o.d / W) * 100)}%"></i></div>${Math.round((o.d / W) * 100)}%</td><td class="n">${Math.round(o.w / o.d)}%</td><td class="n">${o.ip}</td><td class="n ${o.od ? "od" : ""}">${o.od}</td><td>${o.nx ? fd(o.nx) : "—"}</td></tr>`).join("")}</tbody></table></div>
  <div class="card"><h3>Items Needing Attention</h3>${at.length ? `<table class="rt"><thead><tr><th>Task</th><th>Phase</th><th>Assignee</th><th>Due</th><th class="n">%</th><th>Flags</th></tr></thead><tbody>${at.map(({ t, f }) => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(phName(p, t.ph))}</td><td>${esc(t.asg || "—")}</td><td>${fd(end(t))}</td><td class="n">${t.pct}%</td><td>${f.map((x) => fl(x[0], x[0] + ": " + x[1])).join("")}</td></tr>`).join("")}</tbody></table>` : '<p class="sub">Nothing flagged. All open tasks are on schedule.</p>'}</div></div>`;
 }
