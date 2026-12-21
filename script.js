@@ -841,39 +841,40 @@ function ganttReport(p) {
     step = [1, 2, 3, 5, 7, 10, 14, 15, 30, 60, 90, 180, 365].find((x) => R / x <= 12) || 365;
   const L = 170,
     W = 560,
-    RH = 22,
+    RH = 26,
     T = 34,
     X = (d) => L + (diff(lo, d) / R) * W,
     H = T + rows.length * RH + 30,
-    short = (n, m) => (n.length > m ? n.slice(0, m - 1) + "…" : n),
-    sc = (r) => (r.pct >= 100 ? "#16a34a" : r.late ? "#dc2626" : r.pct > 0 ? "#3b82f6" : "#94a3b8");
+    short = (n, m) => (n.length > m ? n.slice(0, m - 1) + "…" : n);
   let g = "";
   for (let i = 0; i <= R; i += step) {
     const x = L + (i / R) * W;
     g += `<line x1="${x}" x2="${x}" y1="${T - 6}" y2="${H - 24}" stroke="var(--bd)"/><text x="${x}" y="${T - 16}" text-anchor="middle">${i}</text><text x="${x}" y="${H - 10}" text-anchor="middle">${fmtD(addD(lo, i), { month: "short", day: "numeric" })}</text>`;
   }
+  let defs = "";
   const body = rows
     .map((r, i) => {
       const y = T + i * RH,
         x1 = X(r.s),
         x2 = Math.max(x1 + 3, X(addD(r.e, 1)));
       if (r.k === "ph")
-        return `<text x="6" y="${y + 15}" font-weight="700" fill="var(--tx)">${esc(short(r.name, 24))}</text><rect x="${x1}" y="${y + 7}" width="${x2 - x1}" height="6" rx="1" fill="var(--tx)"/><path d="M${x1} ${y + 5}v10M${x2} ${y + 5}v10" stroke="var(--tx)" stroke-width="2"/>`;
-      const c = sc(r),
-        fw = ((x2 - x1) * r.pct) / 100;
-      return `<text x="14" y="${y + 15}" fill="var(--tx)">${esc(short(r.name, 24))}</text><rect x="${x1}" y="${y + 3}" width="${x2 - x1}" height="13" rx="3" fill="${c}" opacity=".28"/><rect x="${x1}" y="${y + 3}" width="${fw}" height="13" rx="3" fill="${c}"/><rect x="${x1}" y="${y + 3}" width="${x2 - x1}" height="13" rx="3" fill="none" stroke="${c}"/><line x1="${X(r.bs)}" x2="${X(addD(r.be, 1))}" y1="${y + 19}" y2="${y + 19}" stroke="var(--mu)" stroke-width="2" stroke-dasharray="3 2"/>`;
+        return `<text x="8" y="${y + 17}" font-weight="700" fill="var(--tx)">${esc(short(r.name, 24))}</text><rect x="${x1}" y="${y + 8}" width="${x2 - x1}" height="10" rx="2" fill="${r.color}" opacity=".7"/>`;
+      const fw = ((x2 - x1) * r.pct) / 100;
+      defs += `<clipPath id="gc${i}"><rect x="${x1}" y="${y + 4}" width="${x2 - x1}" height="17" rx="5"/></clipPath>`;
+      return `<text x="16" y="${y + 17}" fill="var(--tx)">${esc(short(r.name, 24))}</text><g clip-path="url(#gc${i})"><rect x="${x1}" y="${y + 4}" width="${x2 - x1}" height="17" fill="${r.color}"/><rect x="${x1}" y="${y + 4}" width="${fw}" height="17" fill="#000" opacity=".33"/></g><rect x="${X(r.bs)}" y="${y + 22}" width="${Math.max(3, X(addD(r.be, 1)) - X(r.bs))}" height="3" rx="1.5" fill="var(--mu)" opacity=".55"/>`;
     })
     .join("");
-  const svg = `<svg viewBox="0 0 ${L + W + 10} ${H}" class="gsv" font-size="10" fill="var(--mu)" role="img" aria-label="Gantt timeline"><g>${g}</g>${rows.map((r, i) => (r.k === "ph" ? `<rect x="0" y="${T + i * RH}" width="${L + W + 10}" height="${RH}" fill="var(--bd)" opacity=".35"/>` : "")).join("")}${body}<line x1="${X(TD)}" x2="${X(TD)}" y1="${T - 8}" y2="${H - 24}" stroke="#dc2626" stroke-dasharray="3 3"/></svg>`;
-  const stt = (r) => (r.pct >= 100 ? "Complete" : r.late ? "Overdue" : r.pct > 0 ? "In Progress" : "Not Started"),
+  const svg = `<svg viewBox="0 0 ${L + W + 10} ${H}" class="gsv" font-size="10" fill="var(--mu)" role="img" aria-label="Gantt timeline"><defs>${defs}</defs><g>${g}</g>${rows.map((r, i) => (r.k === "ph" ? `<rect x="0" y="${T + i * RH}" width="${L + W + 10}" height="${RH}" fill="var(--bd)" opacity=".35"/>` : "")).join("")}${body}<line x1="${X(TD)}" x2="${X(TD)}" y1="${T - 8}" y2="${H - 24}" stroke="#dc2626" stroke-width="1.5"/></svg>`;
+  const stt = (r) => (r.pct >= 100 ? "Complete" : r.late ? "Overdue" : r.pct > 0 ? "In Progress" : "To Do"),
+    pill = (r) => `<span class="fl" data-f="${stt(r)}">${stt(r)}</span>`,
     tr = rows
       .map((r) =>
         r.k === "ph"
-          ? `<tr class="gph"><td>${r.id}</td><td colspan="2"><b>${esc(r.name)}</b></td><td>${fd(r.s)}</td><td>${fd(r.e)}</td><td class="n">${r.days}</td><td class="n">${r.pct}%</td><td></td></tr>`
-          : `<tr${r.late ? ' class="ghl"' : ""}><td>${r.id}</td><td class="gin">${esc(r.name)}</td><td>${esc(r.asg || "—")}</td><td>${fd(r.s)}</td><td>${fd(r.e)}</td><td class="n">${r.days}</td><td class="n">${r.pct}%</td><td>${stt(r)}</td></tr>`,
+          ? `<tr class="gph"><td>${r.id}</td><td colspan="2"><i class="dot" style="background:${r.color}"></i><b>${esc(r.name)}</b></td><td>${fd(r.s)}</td><td>${fd(r.e)}</td><td class="n">${r.days}</td><td class="n">${r.pct}%</td><td></td></tr>`
+          : `<tr${r.late ? ' class="ghl"' : ""}><td>${r.id}</td><td class="gin">${esc(r.name)}</td><td>${esc(r.asg || "—")}</td><td>${fd(r.s)}</td><td>${fd(r.e)}</td><td class="n">${r.days}</td><td class="n">${r.pct}%</td><td>${pill(r)}</td></tr>`,
       )
       .join("");
-  return `<div class="card gtl"><div class="gbx"><h3>Gantt Chart</h3><h4>Details</h4><table class="rt"><thead><tr><th>ID</th><th>Task Name</th><th>Assignee</th><th>Start</th><th>Finish</th><th class="n">Days</th><th class="n">Progress</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table><h4>Visual Timeline</h4><div class="gsw">${svg}</div><div class="lgd"><span><i style="border-color:#16a34a"></i>Complete</span><span><i style="border-color:#3b82f6"></i>In Progress</span><span><i style="border-color:#dc2626"></i>Overdue</span><span><i style="border-color:#94a3b8"></i>Not Started</span><span><i style="border-color:var(--tx)"></i>Phase</span><span><i style="border-color:var(--mu);border-top-style:dashed"></i>Baseline</span><span><i style="border-color:#dc2626;border-top-style:dashed"></i>Today</span></div><p class="sub gax">Top axis: days from project start. Bottom axis: dates.</p></div></div>`;
+  return `<div class="card gtl"><div class="gbx"><h3>Gantt Chart</h3><h4>Details</h4><table class="rt"><thead><tr><th>ID</th><th>Task Name</th><th>Assignee</th><th>Start</th><th>Finish</th><th class="n">Days</th><th class="n">Progress</th><th>Status</th></tr></thead><tbody>${tr}</tbody></table><h4>Visual Timeline</h4><div class="gsw">${svg}</div><div class="lgd"><span><i class="lk" style="background:var(--ac)"></i>Phase colour = task bar</span><span><i class="lk" style="background:#000;opacity:.33"></i>Progress</span><span><i class="lk" style="background:var(--mu);opacity:.55;height:4px"></i>Baseline</span><span><i style="border-color:#dc2626"></i>Today</span></div><p class="sub gax">Top axis: days from project start. Bottom axis: dates.</p></div></div>`;
 }
 function report(p) {
   const ts = p.tasks;
