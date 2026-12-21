@@ -4574,3 +4574,8 @@ select {
 .fl[data-f="In Progress"] {
   color: #3b82f6;
 }
+.gtl h4 span {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
