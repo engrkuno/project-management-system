@@ -176,7 +176,7 @@
   const DEMO_USERS = {
     manager: { id: "demo", email: "sample@demo.taskflow", full_name: "Sample User", role: "manager", active: true, avatar: null, demo: true },
   };
-  const SEED_V = 3; /* raise this number to replace the sample projects saved in an earlier visit */
+  const SEED_V = 4; /* raise this number to replace the sample projects saved in an earlier visit */
   function demoSeed() {
     const d = (n) => addD(TD, n),
       PEOPLE = ["Maria Santos", "Ben Cruz", "Lea Tan", "Joel Reyes", "Ana Lim", "Carlo Dizon", "Rina Flores", "Paolo Reyes"],
@@ -326,6 +326,39 @@
         25,
       ),
     );
+    /* where each sample project is, and its business partners (F = foreign, L = local) */
+    const C = {
+      mnl: ["Manila", "Philippines", 14.5995, 120.9842], qc: ["Quezon City", "Philippines", 14.676, 121.0437], mkt: ["Makati", "Philippines", 14.5547, 121.0244],
+      dvo: ["Davao City", "Philippines", 7.1907, 125.4553], ceb: ["Cebu City", "Philippines", 10.3157, 123.8854], bag: ["Baguio", "Philippines", 16.4023, 120.596],
+      ilo: ["Iloilo City", "Philippines", 10.7202, 122.5621], tac: ["Tacloban", "Philippines", 11.2543, 124.9632], sgp: ["Singapore", "Singapore", 1.3521, 103.8198],
+      blr: ["Bengaluru", "India", 12.9716, 77.5946], cph: ["Copenhagen", "Denmark", 55.6761, 12.5683], syd: ["Sydney", "Australia", -33.8688, 151.2093],
+      lon: ["London", "United Kingdom", 51.5074, -0.1278], muc: ["Munich", "Germany", 48.1351, 11.582], gva: ["Geneva", "Switzerland", 46.2044, 6.1432],
+      sto: ["Stockholm", "Sweden", 59.3293, 18.0686], tyo: ["Tokyo", "Japan", 35.6762, 139.6503], pas: ["Pasig", "Philippines", 14.5764, 121.0851],
+      gsc: ["General Santos", "Philippines", 6.1164, 125.1716], rox: ["Roxas City", "Philippines", 11.5853, 122.7511], orm: ["Ormoc", "Philippines", 11.0064, 124.6075],
+      ltr: ["La Trinidad", "Philippines", 16.4558, 120.5906], tag: ["Taguig", "Philippines", 14.5176, 121.0509], akl: ["Auckland", "New Zealand", -36.8485, 174.7633],
+      psy: ["Pasay", "Philippines", 14.5378, 121.0014],
+    };
+    const L = (k) => ({ n: C[k][0], c: C[k][1], lat: C[k][2], lng: C[k][3] }),
+      B = (name, kind, k) => ({ id: uid(), name, kind: kind === "F" ? "Foreign" : "Local", loc: L(k) });
+    const GEO = {
+      "PRJ-001": ["mnl", [["Pixel Studio", "F", "sgp"], ["Cebu Web Works", "L", "ceb"]]],
+      "PRJ-002": ["qc", [["AppForge Labs", "F", "blr"], ["Pasig Dev Collective", "L", "pas"]]],
+      "PRJ-003": ["mkt", [["Metro Movers", "L", "psy"]]],
+      "PRJ-004": ["dvo", [["Studio Nord", "F", "cph"], ["Mindanao Print Co", "L", "gsc"]]],
+      "PRJ-005": ["ceb", [["Skillbridge Australia", "F", "syd"], ["Visayas Learning Hub", "L", "ilo"]]],
+      "PRJ-006": ["bag", [["Cordillera Builders", "L", "ltr"]]],
+      "PRJ-007": ["sgp", [["Orbit Payments", "F", "lon"], ["Lion City QA", "L", "sgp"]]],
+      "PRJ-008": ["ilo", [["ScanTech GmbH", "F", "muc"], ["Panay Archives Guild", "L", "rox"]]],
+      "PRJ-009": ["tac", [["Global Health Fund", "F", "gva"], ["Pacific Relief Network", "F", "akl"], ["Eastern Visayas Clinics", "L", "orm"]]],
+      "PRJ-010": ["mkt", [["Nordic ERP Partners", "F", "sto"], ["Tokyo Systems Integration", "F", "tyo"], ["Ayala Data Services", "L", "tag"]]],
+    };
+    out.forEach((p) => {
+      const g = GEO[p.code];
+      if (g) {
+        p.loc = L(g[0]);
+        p.partners = g[1].map((x) => B(...x));
+      }
+    });
     return out;
   }
   function demo(role) {
