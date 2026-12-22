@@ -1091,11 +1091,12 @@ function report(p) {
     hi = dts.reduce((a, b) => (a > b ? a : b)),
     R = Math.max(1, diff(lo, hi)),
     st = Math.max(1, Math.ceil(R / 50));
+  const CW = 1240; /* drawing width: a wide canvas so the curve fills the page */
   const cum = (sf, df, d) =>
       (ts.reduce((a, t) => a + df(t) * cl((diff(sf(t), d) + 1) / df(t)), 0) /
         ts.reduce((a, t) => a + df(t), 0)) *
       100,
-    X = (d) => 44 + (diff(lo, d) / R) * 700,
+    X = (d) => 44 + (diff(lo, d) / R) * (CW - 60),
     Y = (v) => 12 + 190 * (1 - v / 100),
     line = (sf, df) => {
       let o = "";
@@ -1106,10 +1107,10 @@ function report(p) {
       return o;
     },
     G = [0, 25, 50, 75, 100];
-  const svg = `<svg viewBox="0 -16 760 248" class="sc"><g stroke="var(--bd)">${G.map((v) => `<line x1="44" x2="744" y1="${Y(v)}" y2="${Y(v)}"/>`).join("")}</g><g fill="var(--mu)" font-size="13" text-anchor="end">${G.map((v) => `<text x="38" y="${Y(v) + 3}">${v}%</text>`).join("")}</g><path d="${line(pS, pdd)}" fill="none" stroke="var(--mu)" stroke-width="1.5" stroke-dasharray="5 4"/><path d="${line(
+  const svg = `<svg viewBox="0 -16 ${CW} 248" class="sc"><g stroke="var(--bd)">${G.map((v) => `<line x1="44" x2="${CW - 16}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("")}</g><g fill="var(--mu)" font-size="13" text-anchor="end">${G.map((v) => `<text x="38" y="${Y(v) + 3}">${v}%</text>`).join("")}</g><path d="${line(pS, pdd)}" fill="none" stroke="var(--mu)" stroke-width="1.5" stroke-dasharray="5 4"/><path d="${line(
     (t) => t.start,
     (t) => Math.max(1, t.days),
-  )}" fill="none" stroke="var(--ac)" stroke-width="2"/><line x1="${X(TD)}" x2="${X(TD)}" y1="0" y2="202" stroke="#dc2626" stroke-dasharray="3 3"/><circle cx="${X(TD)}" cy="${Y(act)}" r="5" fill="var(--tx)"/><g fill="var(--mu)" font-size="13"><text x="44" y="222">${fd(lo)}</text><text x="${Math.min(716, Math.max(52, X(TD)))}" y="-4" text-anchor="middle" fill="#dc2626" font-weight="600">Today</text><text x="744" y="222" text-anchor="end">${fd(hi)}</text></g></svg>`;
+  )}" fill="none" stroke="var(--ac)" stroke-width="2"/><line x1="${X(TD)}" x2="${X(TD)}" y1="0" y2="202" stroke="#dc2626" stroke-dasharray="3 3"/><circle cx="${X(TD)}" cy="${Y(act)}" r="5" fill="var(--tx)"/><g fill="var(--mu)" font-size="13"><text x="44" y="222">${fd(lo)}</text><text x="${Math.min(CW - 44, Math.max(52, X(TD)))}" y="-4" text-anchor="middle" fill="#dc2626" font-weight="600">Today</text><text x="${CW - 16}" y="222" text-anchor="end">${fd(hi)}</text></g></svg>`;
   const K = [
     [act + "%", "Actual Progress"],
     [pl + "%", "Planned to Date"],
