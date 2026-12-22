@@ -5380,7 +5380,6 @@ select {
 .rpt:not(.sm) .rs{margin:0 0 14px;padding:0}
 .rpt:not(.sm) .rs>h3{gap:6px;margin:0 0 7px;padding:0 0 3px;font-size:10pt;font-weight:600;border-bottom:var(--hl)}
 .rpt:not(.sm) .rs>h3 span{display:inline;min-width:0;height:auto;padding:0;background:none;border-radius:0;color:var(--ac);font-size:10pt;font-weight:600}
-.rpt:not(.sm) .rs>h3 span::after{content:"."}
 .rpt:not(.sm) .rs h4,.rpt:not(.sm) .gtl h4{margin:9px 0 4px;font-size:8.5pt;font-weight:600}
 .rpt:not(.sm) .gtl h4 span{font-size:8pt}
 .rpt:not(.sm) .rs p,.rpt:not(.sm) .ins{font-size:8.5pt;line-height:1.45;margin-bottom:5px}
@@ -5647,3 +5646,70 @@ select {
 .wm{grid-template-rows:minmax(0,1fr)}.wm-stage,.wm-list{min-height:0}
 @media(max-width:900px){.wm{grid-template-rows:minmax(420px,60vh) auto}}
 .wm-err{max-width:460px;padding:0 20px;text-align:center;line-height:1.5}.wm-err p{margin:8px 0 0}.wm-err code{display:inline-block;word-break:break-all;font-size:11.5px;color:var(--tx)}
+
+/* ===== 26 · Report: minimalist (small type, hairlines, compact charts) ===== */
+.rpt:not(.sm){max-width:860px;margin-inline:auto;font-size:9pt}
+.rpt:not(.sm) .rh h2{font-size:13pt;font-weight:600}
+.rpt:not(.sm) .rh .sub{font-size:8.5pt}
+.rpt:not(.sm) .rm{font-size:8.5pt;gap:4px 18px}
+.rpt:not(.sm) .rs{margin:0 0 16px}
+.rpt:not(.sm) .rs>h3{font-size:10pt;font-weight:600;gap:7px;margin:0 0 8px;padding:0 0 4px;border-bottom:1px solid var(--bd);letter-spacing:.2px}
+.rpt:not(.sm) .rs>h3{display:flex;align-items:baseline}
+.rpt:not(.sm) .rs>h3 span{display:inline;min-width:0;height:auto;padding:0;background:none;color:var(--mu);font-size:9pt;font-weight:500}
+.rpt:not(.sm) .rs h4{font-size:8.5pt;font-weight:600;color:var(--mu);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.4px}
+.rpt:not(.sm) .rs p,.rpt:not(.sm) .rs>p{font-size:9pt;line-height:1.5;margin:0 0 6px}
+.rpt:not(.sm) .rs p.note{font-size:8pt}
+.rpt:not(.sm) .ins,.rpt:not(.sm) .ins li{font-size:9pt;line-height:1.5}
+/* tables */
+.rpt:not(.sm) .rt{font-size:8.5pt}
+.rpt:not(.sm) .rt th{font-size:7.5pt;font-weight:600;letter-spacing:.3px;padding:4px 6px;border-bottom:1px solid var(--bd)}
+.rpt:not(.sm) .rt td{padding:4px 6px;border-bottom:1px solid color-mix(in srgb,var(--bd) 60%,transparent)}
+.rpt:not(.sm) tr.tot td{border-top:1px solid var(--bd)}
+/* KPIs */
+.rpt:not(.sm) .kp>div b{font-size:12pt;font-weight:600}
+.rpt:not(.sm) .kp>div span{font-size:7.5pt}
+.rpt:not(.sm) .kp>div{padding-block:4px}
+/* status badges */
+.rpt:not(.sm) .rag{font-size:8pt;font-weight:600;padding:0 7px 0 6px;border-width:1px}
+.rpt:not(.sm) .rag i{width:6px;height:6px}
+.rpt:not(.sm) .rgg b{font-size:9pt}
+.rpt:not(.sm) .rgg em{font-size:8pt}
+.rpt:not(.sm) .rgg>div{padding:6px 0;gap:2px}
+.rpt:not(.sm) .exh{font-size:10pt;margin-bottom:6px}
+.rpt:not(.sm) .cmt{border-left-width:1px}
+/* charts: thinner, smaller */
+.rpt:not(.sm) .rdn svg{width:100px;height:100px}
+.rpt:not(.sm) .rdn svg circle{stroke-width:9px}
+.rpt:not(.sm) .rdn svg text:nth-of-type(1){font-size:17px}
+.rpt:not(.sm) .rdn svg text:nth-of-type(2){font-size:11px}
+.rpt:not(.sm) .dnl{font-size:8.5pt;gap:3px}
+.rpt:not(.sm) .hbc{gap:6px}
+.rpt:not(.sm) .hbr,.rpt:not(.sm) .hbv{font-size:8.5pt}
+.rpt:not(.sm) .hbk{height:4px;border-radius:2px}
+.rpt:not(.sm) .hbk i{border-radius:2px}
+.rpt:not(.sm) .stk{height:10px;border-radius:2px}
+.rpt:not(.sm) .stk i{font-size:7pt}
+.rpt:not(.sm) .cch{height:100px}
+.rpt:not(.sm) .ccc{font-size:8.5pt}
+.rpt:not(.sm) .ccb i{border-radius:2px 2px 0 0}
+.rpt:not(.sm) .sc{font-size:11px}
+.rpt:not(.sm) .sc path,.rpt:not(.sm) .sc line,.rpt:not(.sm) .sc polyline{stroke-width:1.2px}
+.rpt:not(.sm) .sc circle{r:3px}
+.rpt:not(.sm) .lgd{font-size:8pt;gap:4px 12px}
+.rpt:not(.sm) .pb{height:4px}
+.rpt:not(.sm) .pc span{font-size:8pt}
+.rpt:not(.sm) .fl{font-size:7.5pt;padding:0 6px;border-width:1px}
+.rpt:not(.sm) .r2c{gap:4px 22px}
+/* gantt */
+.rpt:not(.sm) .gx-t{font-size:8pt}
+.rpt:not(.sm) .gx-bar{border-radius:2px}
+.rpt:not(.sm) .gx-bl{height:2px}
+/* input panel */
+.rpt:not(.sm) .rin{border-radius:8px}
+.rpt:not(.sm) .rin>summary{font-size:9.5pt;font-weight:600;padding:8px 12px}
+.rpt:not(.sm) .rin>summary span{font-size:8pt}
+.rpt:not(.sm) .rib input,.rpt:not(.sm) .rib textarea,.rpt:not(.sm) .rib select{font-size:9pt;padding:4px 7px}
+@media print{
+ .rpt:not(.sm){max-width:none}
+ .rpt:not(.sm) .rs{margin-bottom:12px}
+}
