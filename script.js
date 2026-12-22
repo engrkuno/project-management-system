@@ -454,38 +454,77 @@ const vc = (t) => {
    Every position is a percentage of the whole timeline, so the chart always fits the width of the page. */
 const pct = (d, n) => (d / n) * 100;
 const fmtD = (d, o) => new Date(P(d)).toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
-/* Weekly columns for projects shorter than about two months, monthly columns for longer ones. */
-function tscale(rs, n) {
-  const mode = n >= 60 ? "month" : "week",
-    cells = [];
-  if (mode === "week") {
-    for (let i = 0; i < n; i += 7)
-      cells.push({
-        d0: i,
-        d1: Math.min(n, i + 7),
-        label: fmtD(addD(rs, i), { month: "short", day: "numeric" }),
-      });
+/* Adaptive multi-level timeline header. The project length decides which levels are drawn:
+   up to 2 weeks: month / day · up to 10 weeks: month / week / date range · up to 6 months: month / week
+   up to 14 months: quarter / month / week · up to 3 years: year / quarter / month · longer: year / quarter */
+function tiers(rs, n) {
+  const cal = (unit) => {
+      const out = [];
+      for (let d = 0; d < n; ) {
+        const day = addD(rs, d),
+          y = +day.slice(0, 4),
+          m = +day.slice(5, 7) - 1,
+          q = Math.floor(m / 3) * 3,
+          to = unit === "year" ? F(Date.UTC(y + 1, 0, 1)) : unit === "quarter" ? F(Date.UTC(y, q + 3, 1)) : F(Date.UTC(y, m + 1, 1)),
+          nx = Math.min(n, Math.max(d + 1, diff(rs, to)));
+        out.push({ d0: d, d1: nx, y, m, q: q / 3 + 1, day });
+        d = nx;
+      }
+      return out;
+    },
+    wks = () => Array.from({ length: Math.ceil(n / 7) }, (_, i) => ({ d0: i * 7, d1: Math.min(n, i * 7 + 7), i })),
+    lab = (c, min, f) => ({ ...c, label: c.d1 - c.d0 >= min ? f(c) : "" }),
+    MON = (c) => fmtD(c.day, { month: "short" }),
+    dn = (d) => fmtD(addD(rs, d), { day: "numeric" });
+  let T, unit, minW;
+  if (n <= 14) {
+    T = [
+      cal("month").map((c) => lab(c, 3, (c) => fmtD(c.day, { month: "long", year: "numeric" }))),
+      Array.from({ length: n }, (_, d) => ({ d0: d, d1: d + 1, label: fmtD(addD(rs, d), { weekday: "short", day: "numeric" }) })),
+    ];
+    unit = "day";
+    minW = n * 44;
+  } else if (n <= 70) {
+    T = [
+      cal("month").map((c) => lab(c, 6, (c) => fmtD(c.day, { month: "long", year: "numeric" }))),
+      wks().map((c) => ({ ...c, label: "Week " + (c.i + 1) })),
+      wks().map((c) => {
+        const a = addD(rs, c.d0),
+          b = addD(rs, c.d1 - 1),
+          sm = a.slice(5, 7) === b.slice(5, 7);
+        return { ...c, label: sm ? `${dn(c.d0)}–${dn(c.d1 - 1)}` : `${fmtD(a, { month: "short", day: "numeric" })}–${fmtD(b, { month: "short", day: "numeric" })}` };
+      }),
+    ];
+    unit = "week";
+    minW = wks().length * 84;
+  } else if (n <= 190) {
+    T = [cal("month").map((c) => lab(c, 10, (c) => fmtD(c.day, { month: "long", year: "numeric" }))), wks().map((c) => ({ ...c, label: dn(c.d0) }))];
+    unit = "week";
+    minW = wks().length * 30;
+  } else if (n <= 430) {
+    T = [
+      cal("quarter").map((c) => lab(c, 20, (c) => `Q${c.q} ${c.y}`)),
+      cal("month").map((c) => lab(c, 10, MON)),
+      wks().map((c) => ({ ...c, label: dn(c.d0) })),
+    ];
+    unit = "week";
+    minW = wks().length * 20;
+  } else if (n <= 1100) {
+    T = [cal("year").map((c) => lab(c, 40, (c) => String(c.y))), cal("quarter").map((c) => lab(c, 30, (c) => "Q" + c.q)), cal("month").map((c) => lab(c, 15, MON))];
+    unit = "month";
+    minW = cal("month").length * 34;
   } else {
-    let d = 0;
-    while (d < n) {
-      const day = addD(rs, d),
-        y = +day.slice(0, 4),
-        m = +day.slice(5, 7),
-        d1 = Math.min(n, diff(rs, F(Date.UTC(y, m, 1))));
-      cells.push({ d0: d, d1, y, m, label: fmtD(day, { month: "short" }) });
-      d = d1;
-    }
-    /* very long projects: only name the quarter starts; show the year on January and on the first column */
-    const dense = cells.length > 14;
-    cells.forEach((c, i) => {
-      c.label =
-        dense && (c.m - 1) % 3 !== 0
-          ? ""
-          : c.label + (c.m === 1 || i === 0 ? " ’" + String(c.y).slice(2) : "");
-    });
+    T = [cal("year").map((c) => lab(c, 40, (c) => String(c.y))), cal("quarter").map((c) => lab(c, 30, (c) => "Q" + c.q))];
+    unit = "quarter";
+    minW = cal("quarter").length * 46;
   }
-  return { mode, cells };
+  /* vertical gridlines follow the finest level, or the one above it when that would be too dense */
+  const cells = T[T.length - 1].length > 45 && T.length > 1 ? T[T.length - 2] : T[T.length - 1];
+  return { t: T, cells, mode: unit, minW: Math.max(560, minW) };
 }
+/* Header HTML: one stacked row per level, every cell placed as a percentage of the whole timeline */
+const tierRows = (T, n) =>
+  `<div class="tiers">${T.map((row) => `<div class="tr">${row.map((c) => `<div class="wk" style="left:${(c.d0 / n) * 100}%;width:${((c.d1 - c.d0) / n) * 100}%">${c.label || ""}</div>`).join("")}</div>`).join("")}</div>`;
 const bars = (t, ph, rs, PL, n) => {
   const e = end(t),
     pe = pE(t),
@@ -519,13 +558,9 @@ function gantt(p) {
     FW = innerWidth <= 700 ? 190 : 340,
     LW = 246 + FW + (PL ? 286 : 0) + (AC ? 338 : 0),
     n = diff(rs, addD(b0, 7)) + 1,
-    sc = tscale(rs, n),
+    sc = tiers(rs, n),
     names = [...new Set(S.projects.flatMap((x) => x.tasks.map((t) => t.asg)).filter(Boolean))];
-  const hdr = sc.cells
-      .map(
-        (c) => `<div class="wk" style="left:${pct(c.d0, n)}%;width:${pct(c.d1 - c.d0, n)}%">${c.label}</div>`,
-      )
-      .join(""),
+  const hdr = tierRows(sc.t, n),
     gx = sc.cells.map((c) => `<b class="gx" style="left:${pct(c.d0, n)}%"></b>`).join(""),
     x = diff(rs, TD),
     tl = x >= 0 && x < n ? `<div class="today" style="left:${pct(x + 0.5, n)}%"></div>` : "",
@@ -546,7 +581,7 @@ function gantt(p) {
     rows += `<tr class="addr" data-adds="${ph.id}"><td class="s"><button class="add" data-add="${ph.id}">+ Add Task</button></td>${blank}</tr>`;
   });
   return `<div class="phd"><div class="pt"><h2>${esc(p.name)}</h2><span class="ps">Project Schedule<span class="pgn"></span></span></div><dl class="pm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Due</dt><dd>${fd(span(p)[1])}</dd></div><div><dt>Progress</dt><dd class="pgr"><span class="pbx"><i style="width:${prog(p)}%"></i></span>${prog(p)}%</dd></div><div><dt>Printed</dt><dd>${fd(TD)}</dd></div></dl></div><div class="lg"><span><i style="background:var(--ac)"></i>Actual</span><span><i class="g"></i>Planned Baseline</span><span><i style="background:#dc2626"></i>Beyond Planned End</span><span><i style="background:#dc2626;width:2px;height:12px;border-radius:0"></i>Today</span><span class="scn">Scale: ${sc.mode === "month" ? "Monthly" : "Weekly"} (auto)</span></div><datalist id="nm">${names.map((v) => `<option>${esc(v)}`).join("")}</datalist>
- <h3 class="gsec">Details</h3><div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}" data-x="${x}" data-mode="${sc.mode}" data-cols="${PL}|${AC}"><table style="width:100%;min-width:${LW}px"><colgroup><col style="width:${FW}px"><col style="width:150px">${PL ? '<col style="width:130px"><col style="width:78px"><col style="width:78px">' : ""}${AC ? '<col style="width:130px"><col style="width:78px"><col style="width:130px">' : ""}<col style="width:62px"><col style="width:34px"></colgroup><thead><tr class="gcol"><th class="s">Task</th><th>Assigned</th>${PL ? "<th>Plan Start</th><th>Plan Days</th><th>Variance</th>" : ""}${AC ? "<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>" : ""}<th>%</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><h3 class="gsec">Visual Timeline</h3><div class="gw" id="gv"><table style="width:100%;min-width:${FW + 560}px"><colgroup><col style="width:${FW}px"><col></colgroup><thead><tr class="gcol"><th class="s">Task</th><th class="tl"><div class="tlh">${hdr}${tl}</div></th></tr></thead><tbody>${vrows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`;
+ <h3 class="gsec">Details</h3><div class="gw" id="gw" data-rs="${rs}" data-lw="${LW}" data-n="${n}" data-x="${x}" data-mode="${sc.mode}" data-cols="${PL}|${AC}"><table style="width:100%;min-width:${LW}px"><colgroup><col style="width:${FW}px"><col style="width:150px">${PL ? '<col style="width:130px"><col style="width:78px"><col style="width:78px">' : ""}${AC ? '<col style="width:130px"><col style="width:78px"><col style="width:130px">' : ""}<col style="width:62px"><col style="width:34px"></colgroup><thead><tr class="gcol"><th class="s">Task</th><th>Assigned</th>${PL ? "<th>Plan Start</th><th>Plan Days</th><th>Variance</th>" : ""}${AC ? "<th>Act. Start</th><th>Act. Days</th><th>Act. End</th>" : ""}<th>%</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><h3 class="gsec">Visual Timeline</h3><div class="gw" id="gv"><table style="width:100%;min-width:${FW + sc.minW}px"><colgroup><col style="width:${FW}px"><col></colgroup><thead><tr class="gcol"><th class="s">Task</th><th class="tl"><div class="tlh">${hdr}${tl}</div></th></tr></thead><tbody>${vrows}</tbody></table></div><div class="tool" style="margin-top:14px"><button class="btn" id="addph">+ Add Phase</button></div>`;
 }
 
 /* ---------- 5.6 Schedule metrics (used by dashboard, summary and report) ---------- */
@@ -963,31 +998,12 @@ function ganttReport(p, ph) {
     lo = dts.reduce((a, b) => (a < b ? a : b)),
     hi = dts.reduce((a, b) => (a > b ? a : b));
   let R = diff(lo, hi) + 1;
-  /* column scale follows the project length: days, weeks, months, quarters */
-  const mode = R <= 10 ? "day" : R <= 42 ? "week" : R <= 800 ? "month" : "quarter",
-    MD = { month: "short", day: "numeric" },
-    cols = [];
-  if (mode === "week") R = Math.ceil(R / 7) * 7;
-  if (mode === "day")
-    for (let i = 0; i < R; i++) cols.push({ a: i, b: i + 1, t: fmtD(addD(lo, i), { weekday: "short" }), u: fmtD(addD(lo, i), MD) });
-  else if (mode === "week")
-    for (let i = 0; i < R; i += 7) cols.push({ a: i, b: i + 7, t: "Week " + (i / 7 + 1), u: fmtD(addD(lo, i), MD) });
-  else {
-    const q = mode === "quarter";
-    for (let d = 0; d < R; ) {
-      const day = addD(lo, d),
-        y = +day.slice(0, 4),
-        m = +day.slice(5, 7) - 1,
-        qm = Math.floor(m / 3) * 3,
-        nx = Math.min(R, diff(lo, F(Date.UTC(y, q ? qm + 3 : m + 1, 1))));
-      cols.push({ a: d, b: nx, t: q ? "Q" + (qm / 3 + 1) : fmtD(day, { month: "short" }), u: String(y) });
-      d = nx;
-    }
-  }
+  /* column scale follows the project length (see tiers) */
+  const TI = tiers(lo, R),
+    mode = TI.mode;
   const pct100 = (n) => (n / R) * 100,
-    colsW = (c) => `style="width:${pct100(c.b - c.a)}%"`,
-    hdr = `<div class="gx-h"><div class="gx-l">Task</div><div class="gx-c">${cols.map((c) => `<div ${colsW(c)}><b>${c.t}</b><span>${c.u}</span></div>`).join("")}</div></div>`,
-    grid = `<div class="gx-g">${cols.map((c) => `<div ${colsW(c)}></div>`).join("")}</div>`,
+    hdr = `<div class="gx-h"><div class="gx-l">Task</div><div class="gx-c tiers">${TI.t.map((row) => `<div class="tr">${row.map((c) => `<div class="wk" style="left:${pct100(c.d0)}%;width:${pct100(c.d1 - c.d0)}%">${c.label || ""}</div>`).join("")}</div>`).join("")}</div></div>`,
+    grid = `<div class="gx-g">${TI.cells.map((c) => `<div style="width:${pct100(c.d1 - c.d0)}%"></div>`).join("")}</div>`,
     rowsH = rows
       .map((r) =>
         r.k === "ph"
@@ -996,7 +1012,7 @@ function ganttReport(p, ph) {
       )
       .join(""),
     today = `<div class="gx-td" style="left:calc(var(--lw) + (100% - var(--lw)) * ${(diff(lo, TD) + 0.5) / R})"><b>Today</b></div>`;
-  return `<h4>Details</h4>${schTable(p, ph)}<h4>Visual Timeline <span>· ${{ day: "Daily", week: "Weekly", month: "Monthly", quarter: "Quarterly" }[mode]} view</span></h4><div class="gsw"><div class="gx-t">${hdr}${grid}${rowsH}${today}</div></div><div class="lgd"><span><i class="lk" style="background:var(--ac)"></i>Task bar (phase colour)</span><span><i class="lk" style="background:#000;opacity:.33"></i>Progress</span><span><i class="lk" style="background:var(--mu);opacity:.55;height:4px"></i>Baseline</span><span><i style="border-color:#dc2626"></i>Today</span></div><p class="sub gax">Columns adjust to the project length: days, weeks, months or quarters.</p>`;
+  return `<h4>Details</h4>${schTable(p, ph)}<h4>Visual Timeline <span>· ${{ day: "Daily", week: "Weekly", month: "Monthly", quarter: "Quarterly" }[mode]} view</span></h4><div class="gsw"><div class="gx-t" style="--hn:${TI.t.length}">${hdr}${grid}${rowsH}${today}</div></div><div class="lgd"><span><i class="lk" style="background:var(--ac)"></i>Task bar (phase colour)</span><span><i class="lk" style="background:#000;opacity:.33"></i>Progress</span><span><i class="lk" style="background:var(--mu);opacity:.55;height:4px"></i>Baseline</span><span><i style="border-color:#dc2626"></i>Today</span></div><p class="sub gax">The timeline header adapts to the project length: days, weeks, months, quarters or years.</p>`;
 }
 function report(p) {
   const ts = p.tasks;
@@ -2053,7 +2069,8 @@ function fit(on) {
   });
   if (!rows.length) return;
   const BH = 46,
-    HH = 30,
+    TI = tiers(rs, n),
+    HH = Math.max(30, TI.t.length * 14),
     TT = 24,
     R = rows.length,
     rh = Math.max(12, Math.min(26, (VH - BH - 2 * (HH + TT)) / (2 * R))),
@@ -2089,7 +2106,7 @@ function fit(on) {
     NW = Math.min(cw[0], VW * 0.24),
     tw = VW - NW,
     dw = tw / n,
-    scale = tscale(rs, n),
+    scale = TI,
     tx = diff(rs, TD),
     tlp = tx >= 0 && tx < n ? `<div class="today" style="left:${pct(tx + 0.5, n)}%"></div>` : "";
   /* fill each sheet top to bottom: all Details rows, then all Visual Timeline rows */
@@ -2154,10 +2171,9 @@ function fit(on) {
       timeline = (b) => {
         const hdr =
             cell(NW, "Task") +
-            `<div class="tc" style="width:${tw}px;height:${HH}px">${scale.cells
-              .map(
-                (c) =>
-                  `<div class="wl" style="left:${c.d0 * dw}px;width:${(c.d1 - c.d0) * dw}px">${scale.mode === "week" ? sd(addD(rs, c.d0)) : c.label}</div>`,
+            `<div class="tc" style="width:${tw}px;height:${HH}px">${TI.t
+              .map((row, k) =>
+                row.map((c) => `<div class="wl" style="top:${(k * HH) / TI.t.length}px;height:${HH / TI.t.length}px;line-height:${HH / TI.t.length}px;left:${c.d0 * dw}px;width:${(c.d1 - c.d0) * dw}px">${c.label || ""}</div>`).join(""),
               )
               .join("")}${tx >= 0 && tx < n ? `<div class="tm" style="left:${tx * dw + dw / 2}px"></div>` : ""}</div>`,
           body = b.rows
