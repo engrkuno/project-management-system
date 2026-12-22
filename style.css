@@ -6048,3 +6048,7 @@ textarea {
   #sidebar .nlh { justify-content: center; }
   body.sb-open #sidebar .nlh { justify-content: space-between; }
 }
+
+/* Gantt & Tasks: no inner scroll areas, the page's own scroll bar does the work */
+#gw, #gv { max-height: none !important; overflow-y: visible; }
+#gv { margin-top: 16px; }
