@@ -2608,6 +2608,35 @@ $("#create").onclick = () => {
         f.radius = Math.max(...[b[0], b[1], [b[0][0], b[1][1]], [b[1][0], b[0][1]]].map((c) => d3.geoDistance(f.center, c)));
       });
 
+    /* a thinned copy of the shapes (about a tenth of the points) that is drawn while the map is moving, so dragging, zooming and spinning stay smooth;
+       the full-detail shapes are drawn again as soon as the movement stops */
+    if (!COUNTRIES.lite) {
+      const thin = (ring, min) => {
+        const out = [ring[0]];
+        for (let i = 1; i < ring.length - 1; i++) {
+          const q = out[out.length - 1];
+          if (Math.abs(ring[i][0] - q[0]) + Math.abs(ring[i][1] - q[1]) >= min) out.push(ring[i]);
+        }
+        out.push(ring[ring.length - 1]);
+        return out;
+      };
+      COUNTRIES.lite = land.map((f) => {
+        if (f.center[1] < -60 || f.radius > 0.9) return f; /* polar and very large shapes are kept as they are */
+        const g = f.geometry,
+          polys = (g.type === "Polygon" ? [g.coordinates] : g.coordinates)
+            .map((rings) => {
+              const o = thin(rings[0], 0.35),
+                area = (r) => d3.geoArea({ type: "Polygon", coordinates: [r] });
+              /* a thinned ring that collapsed into a line would fill the whole sphere, so those are left out */
+              if (o.length < 5 || area(o) > area(rings[0]) * 3 + 0.0005) return null;
+              return [o, ...rings.slice(1).map((r) => thin(r, 0.35)).filter((r) => r.length >= 5 && area(r) < 2 * Math.PI)];
+            })
+            .filter(Boolean);
+        return { type: "Feature", center: f.center, radius: f.radius, geometry: { type: "MultiPolygon", coordinates: polys } };
+      });
+    }
+    const lite = COUNTRIES.lite;
+
     /* ---------- state ---------- */
     const on = { future: true, ongoing: true, complete: true, foreign: true, local: true, links: true };
     let mode = "globe",
@@ -2623,6 +2652,8 @@ $("#create").onclick = () => {
       dirty = true,
       raf = 0,
       fly = null,
+      moving = false,
+      moveT = 0,
       pal = PAL();
     const gp = d3.geoOrthographic().clipAngle(90).precision(0.5),
       fp = d3.geoNaturalEarth1().precision(0.5),
@@ -2630,6 +2661,7 @@ $("#create").onclick = () => {
       pathBF = d3.geoPath(fp, xb),
       pathT = d3.geoPath(gp, xt),
       pathTF = d3.geoPath(fp, xt);
+    const GRAT = d3.geoGraticule10();
     let base = 100;
     const proj = () => (mode === "globe" ? gp : fp);
     const place = () => {
@@ -2645,7 +2677,7 @@ $("#create").onclick = () => {
     /* ---------- sizing ---------- */
     function size() {
       const r = stage.getBoundingClientRect(),
-        d = devicePixelRatio || 1;
+        d = Math.min(devicePixelRatio || 1, 2);
       W = Math.max(300, r.width);
       H = Math.max(300, r.height);
       [cb, ct].forEach((c) => {
@@ -2668,7 +2700,10 @@ $("#create").onclick = () => {
       xb.clearRect(0, 0, W, H);
       const globe = mode === "globe",
         path = globe ? pathB : pathBF,
-        sphere = { type: "Sphere" };
+        sphere = { type: "Sphere" },
+        fast = (moving || fly || (spin && globe && !hov && !sel)) && k < 4;
+      gp.precision(fast ? 2 : 0.5);
+      fp.precision(fast ? 2 : 0.5);
       xb.fillStyle = pal.bg;
       xb.fillRect(0, 0, W, H);
       if (globe) {
@@ -2690,15 +2725,17 @@ $("#create").onclick = () => {
       path(sphere);
       xb.fillStyle = sea;
       xb.fill();
-      xb.beginPath();
-      path(d3.geoGraticule10());
-      xb.strokeStyle = pal.grid;
-      xb.lineWidth = 0.6;
-      xb.stroke();
+      if (!fast) {
+        xb.beginPath();
+        path(GRAT);
+        xb.strokeStyle = pal.grid;
+        xb.lineWidth = 0.6;
+        xb.stroke();
+      }
       const c = [-rot[0], -rot[1]],
         reach = globe ? Math.PI / 2 + 0.1 : 99;
       xb.beginPath();
-      for (const f of land) if (!globe || d3.geoDistance(c, f.center) < reach + f.radius) path(f);
+      for (const f of fast ? lite : land) if (!globe || d3.geoDistance(c, f.center) < reach + f.radius) path(f);
       xb.fillStyle = pal.land;
       xb.fill();
       xb.strokeStyle = pal.edge;
@@ -2832,8 +2869,11 @@ $("#create").onclick = () => {
         if (u >= 1) fly = null;
         dirty = true;
       } else if (spin && mode === "globe" && !hov && !sel) {
-        rot = [rot[0] + 0.06, rot[1]];
-        dirty = true;
+        if (t - (frame.s || 0) > 32) {
+          rot = [rot[0] + 0.12, rot[1]];
+          dirty = true;
+          frame.s = t;
+        }
       }
       if (dirty) {
         drawBase();
@@ -2847,6 +2887,12 @@ $("#create").onclick = () => {
     const mv = () => {
       dirty = true;
       fly = null;
+      moving = true;
+      clearTimeout(moveT);
+      moveT = setTimeout(() => {
+        moving = false;
+        dirty = true;
+      }, 160);
     };
     function flyTo(it, zoom) {
       const r0 = rot.slice(),
@@ -3065,4 +3111,32 @@ $("#create").onclick = () => {
     };
   }
   window.WMap = { mount, destroy, search };
+})();
+
+/* ---------- sidebar rail: show an icon's name when the pointer is over it ---------- */
+(function () {
+  const tip = document.createElement("div");
+  tip.id = "rtip";
+  document.body.append(tip);
+  const rail = () => matchMedia("(min-width:801px)").matches,
+    pick = "#sidebar a, #sidebar button, #sidebar .uc",
+    hide = () => tip.classList.remove("on"),
+    show = (e) => {
+      const el = e.target.closest && e.target.closest(pick);
+      if (!el || !rail()) return hide();
+      const t = ((el.querySelector("span, b") || {}).textContent || el.title || el.getAttribute("aria-label") || "").trim();
+      if (!t) return hide();
+      const r = el.getBoundingClientRect();
+      tip.textContent = t;
+      tip.style.left = r.right + 10 + "px";
+      tip.style.top = r.top + r.height / 2 + "px";
+      tip.classList.add("on");
+    };
+  document.addEventListener("mouseover", show);
+  document.addEventListener("focusin", show);
+  document.addEventListener("mouseout", (e) => {
+    if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest(pick)) hide();
+  });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("click", hide);
 })();
