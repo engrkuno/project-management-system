@@ -5417,11 +5417,12 @@ select {
 .rpt:not(.sm) .pc .pb{height:3px}
 .rpt:not(.sm) .fl{padding:0 5px;font-size:7.5pt;border-radius:3px}
 /* charts */
-.rpt:not(.sm) .sc{max-width:640px}
-.rpt:not(.sm) .sc line{stroke-width:.5px}
-.rpt:not(.sm) .sc path{stroke-width:1.25px}
-.rpt:not(.sm) .sc circle{r:3px}
-.rpt:not(.sm) .sc text{font-size:11px}
+.rpt:not(.sm) .sc{max-width:100%}
+.rpt:not(.sm) .sc line{stroke-width:1px}
+.rpt:not(.sm) .sc path{stroke-width:2px}
+.rpt:not(.sm) .sc circle{r:5px}
+.rpt:not(.sm) .sc text{font-size:15px}
+.rpt:not(.sm) .sc{overflow:visible}
 .rpt:not(.sm) .lgd{gap:12px;margin-top:5px;font-size:7.5pt}
 .rpt:not(.sm) .lgd i:not(.lk){border-top-width:1px}
 .rpt:not(.sm) .lgd .lk{width:7px;height:7px;border-radius:2px;margin-right:4px;vertical-align:0}
@@ -5541,3 +5542,4 @@ select {
  .rpt,.rpt.sm,.tc .rpt,.tcin .rpt,main .rpt:not(.sm){max-width:none;margin:0}
  main>*{max-width:none}
 }
+@media screen{.rpt:not(.sm) .sc{max-width:none}}
