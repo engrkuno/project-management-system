@@ -5516,7 +5516,6 @@ select {
 @media screen{
  body{font-size:13px}
  main{padding-top:16px}
- main>*{max-width:1360px;margin-left:auto;margin-right:auto}
  .btn{font-size:12.5px;padding:6px 14px;min-height:0}
  .card{padding:14px 16px;border-radius:10px;box-shadow:none;border:1px solid var(--bd)}
  /* dashboard */
@@ -5534,4 +5533,11 @@ select {
 @media print{
  @page{@bottom-right{content:"Page " counter(page) " of " counter(pages);font-size:7pt;color:#667}}
  .rpt:not(.sm) .rh{border-bottom:1.5px solid var(--ac)}
+}
+
+/* ===== 31 · Use the full width of the screen ===== */
+@media screen{
+ main{max-width:none;padding:18px 24px 40px}
+ .rpt,.rpt.sm,.tc .rpt,.tcin .rpt,main .rpt:not(.sm){max-width:none;margin:0}
+ main>*{max-width:none}
 }
