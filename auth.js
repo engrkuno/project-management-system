@@ -114,9 +114,8 @@
     card(`<h2>Sign In</h2><p class="sub">Use the account your administrator created for you.</p><div id="am" class="${note ? "ok" : ""}">${h(note || "")}</div>
  <label>Email<input id="ae" type="email" autocomplete="username" spellcheck="false"></label>
  <label>Password<input id="ap" type="password" autocomplete="current-password"></label>
- <button class="btn p" id="ab">Sign In</button><a class="fgt" id="af" tabindex="0" role="button">Forgot Password?</a>${CFG.demo ? `<div class="democ"><span>or</span><p class="sub">Try Taskflow with sample data. No account needed, nothing is saved to the cloud.</p><div class="ub"><button class="btn" id="dj">Demo as JPM</button><button class="btn" id="dp">Demo as PM</button></div></div>` : ""}`);
+ <button class="btn p" id="ab">Sign In</button><a class="fgt" id="af" tabindex="0" role="button">Forgot Password?</a>${CFG.demo ? `<div class="democ"><span>or</span><p class="sub">Explore Taskflow with 10 sample projects. No account needed, nothing is saved to the cloud.</p><div class="ub"><button class="btn" id="dp">Try with sample projects</button></div></div>` : ""}`);
     if (CFG.demo) {
-      $a("#dj").onclick = () => demo("member");
       $a("#dp").onclick = () => demo("manager");
     }
     const go = async () => {
@@ -175,43 +174,159 @@
 
   /* ---------- Demo mode: sample data on this device only, switch between JPM and PM ---------- */
   const DEMO_USERS = {
-    member: { id: "demo", email: "jpm@demo.taskflow", full_name: "Demo JPM", role: "member", active: true, avatar: null, demo: true },
-    manager: { id: "demo", email: "pm@demo.taskflow", full_name: "Demo PM", role: "manager", active: true, avatar: null, demo: true },
+    manager: { id: "demo", email: "sample@demo.taskflow", full_name: "Sample User", role: "manager", active: true, avatar: null, demo: true },
   };
+  const SEED_V = 3; /* raise this number to replace the sample projects saved in an earlier visit */
   function demoSeed() {
     const d = (n) => addD(TD, n),
+      PEOPLE = ["Maria Santos", "Ben Cruz", "Lea Tan", "Joel Reyes", "Ana Lim", "Carlo Dizon", "Rina Flores", "Paolo Reyes"],
+      /* pr(total, done, partial): first `done` tasks complete, the next one `partial` %, the rest not started */
+      pr = (n, done, part) => Array.from({ length: n }, (_, i) => (i < done ? 100 : i === done ? part || 0 : 0)),
       mkp = (info, plan, pcts) => {
         const p = mk({ ...info }, { p: plan });
         p.tasks.forEach((t, i) => (t.pct = pcts[i] || 0));
         autoStatus(p);
         return p;
+      },
+      /* seq: sequential phases, each task [name, days, owner index] */
+      seq = (info, phases, done, part) => {
+        const plan = phases.map(([n, ts]) => [n, ts.map(([tn, days, w]) => [tn, days, null, PEOPLE[w % PEOPLE.length]])]);
+        return mkp(info, plan, pr(plan.reduce((a, [, ts]) => a + ts.length, 0), done, part));
       };
-    const a = mkp(
-      { name: "Website Redesign", code: "PRJ-001", client: "Acme Corp", ctype: "Commercial", owner: "Maria Santos", pri: "High", start: d(-24) },
-      [
-        ["Discovery", [["Stakeholder interviews", 4, 0, "Maria Santos"], ["Requirements document", 5, 4, "Ben Cruz"]]],
-        ["Design", [["Wireframes", 6, 9, "Lea Tan"], ["UI mockups", 7, 15, "Lea Tan"]]],
-        ["Build", [["Frontend", 10, 22, "Ben Cruz"], ["Backend API", 10, 22, "Joel Reyes"]]],
-        ["Launch", [["QA testing", 5, 32, "Ana Lim"], ["Go-live", 2, 37, "Maria Santos"]]],
-      ],
-      [100, 100, 100, 70, 30, 10, 0, 0],
+    const out = [];
+    /* 1 · medium · running slightly behind */
+    out.push(
+      mkp(
+        { name: "Website Redesign", code: "PRJ-001", client: "Acme Corp", ctype: "Commercial", owner: "Maria Santos", pri: "High", start: d(-24) },
+        [
+          ["Discovery", [["Stakeholder interviews", 4, 0, "Maria Santos"], ["Requirements document", 5, 4, "Ben Cruz"]]],
+          ["Design", [["Wireframes", 6, 9, "Lea Tan"], ["UI mockups", 7, 15, "Lea Tan"]]],
+          ["Build", [["Frontend", 10, 22, "Ben Cruz"], ["Backend API", 10, 22, "Joel Reyes"]]],
+          ["Launch", [["QA testing", 5, 32, "Ana Lim"], ["Go-live", 2, 37, "Maria Santos"]]],
+        ],
+        [100, 100, 100, 70, 30, 10, 0, 0],
+      ),
     );
-    const b = mkp(
-      { name: "Mobile App v2", code: "PRJ-002", client: "Internal", ctype: "Internal", owner: "Joel Reyes", pri: "Critical", start: d(-12) },
-      [
-        ["Planning", [["Scope and backlog", 4, 0, "Joel Reyes"], ["Architecture", 4, 4, "Ben Cruz"]]],
-        ["Development", [["Login and profiles", 8, 8, "Ben Cruz"], ["Push notifications", 6, 16, "Joel Reyes"]]],
-        ["Release", [["Beta test", 7, 22, "Ana Lim"]]],
-      ],
-      [100, 60, 20, 0, 0],
+    /* 2 · small · in progress */
+    out.push(
+      mkp(
+        { name: "Mobile App v2", code: "PRJ-002", client: "Internal", ctype: "Internal", owner: "Joel Reyes", pri: "Critical", start: d(-12) },
+        [
+          ["Planning", [["Scope and backlog", 4, 0, "Joel Reyes"], ["Architecture", 4, 4, "Ben Cruz"]]],
+          ["Development", [["Login and profiles", 8, 8, "Ben Cruz"], ["Push notifications", 6, 16, "Joel Reyes"]]],
+          ["Release", [["Beta test", 7, 22, "Ana Lim"]]],
+        ],
+        [100, 60, 20, 0, 0],
+      ),
     );
-    const c = mkp(
-      { name: "Office Relocation", code: "PRJ-003", client: "Operations", ctype: "Internal", owner: "Ana Lim", pri: "Low", start: d(7) },
-      [["Prepare", [["Choose new office", 5, 0, "Ana Lim"], ["Plan the move", 4, 5, "Lea Tan"]]]],
-      [],
+    /* 3 · small · not started */
+    out.push(
+      seq(
+        { name: "Office Relocation", code: "PRJ-003", client: "Operations", ctype: "Internal", owner: "Ana Lim", pri: "Low", start: d(7) },
+        [
+          ["Prepare", [["Choose new office", 5, 4], ["Plan the move", 4, 2], ["Book movers", 2, 4]]],
+          ["Move", [["Pack and transfer", 3, 4], ["Set up workstations", 3, 5]]],
+        ],
+        0,
+        0,
+      ),
     );
-    c.delReq = { by: "Demo JPM", at: TD };
-    return [a, b, c];
+    /* 4 · small · completed */
+    out.push(
+      seq(
+        { name: "Brand Refresh Campaign", code: "PRJ-004", client: "Luzon Foods", ctype: "Commercial", owner: "Rina Flores", pri: "Medium", start: d(-32) },
+        [
+          ["Concept", [["Brand audit", 4, 6], ["Creative brief", 3, 6], ["Logo options", 5, 2]]],
+          ["Rollout", [["Packaging update", 6, 2], ["Social media launch", 4, 6]]],
+        ],
+        5,
+        0,
+      ),
+    );
+    /* 5 · small · just started */
+    out.push(
+      seq(
+        { name: "Staff Training Program", code: "PRJ-005", client: "Human Resources", ctype: "Internal", owner: "Paolo Reyes", pri: "Low", start: d(-6) },
+        [
+          ["Preparation", [["Training needs survey", 4, 7], ["Course outline", 3, 7], ["Book trainers", 2, 4]]],
+          ["Delivery", [["Onboarding workshop", 3, 7], ["Skills sessions", 8, 7], ["Feedback review", 3, 4]]],
+        ],
+        1,
+        50,
+      ),
+    );
+    /* 6 · small-medium · individual client, on track */
+    out.push(
+      seq(
+        { name: "Home Renovation", code: "PRJ-006", client: "Dela Cruz Family", ctype: "Individual", owner: "Carlo Dizon", pri: "Medium", start: d(-28) },
+        [
+          ["Planning", [["Site survey", 2, 5], ["Floor plan and permits", 6, 5]]],
+          ["Construction", [["Demolition", 4, 5], ["Plumbing and electrical", 8, 5], ["Walls and ceiling", 7, 1]]],
+          ["Finishing", [["Painting", 5, 1], ["Fixtures and cleanup", 4, 5]]],
+        ],
+        4,
+        40,
+      ),
+    );
+    /* 7 · medium · client portal, on track */
+    out.push(
+      seq(
+        { name: "Customer Portal", code: "PRJ-007", client: "Globex Trading", ctype: "Commercial", owner: "Ben Cruz", pri: "High", start: d(-45) },
+        [
+          ["Discovery", [["User research", 6, 2], ["Process mapping", 5, 0], ["Requirements sign-off", 3, 0]]],
+          ["Design", [["Prototype", 7, 2], ["Usability testing", 4, 2], ["Final design", 5, 2]]],
+          ["Development", [["Account and login", 8, 1], ["Orders and invoices", 12, 3], ["Payment integration", 7, 3]]],
+          ["Launch", [["User acceptance test", 6, 4], ["Training and go-live", 4, 0]]],
+        ],
+        8,
+        30,
+      ),
+    );
+    /* 8 · medium-large · government, behind plan */
+    out.push(
+      seq(
+        { name: "City Library Digitization", code: "PRJ-008", client: "City Government", ctype: "Government", owner: "Lea Tan", pri: "High", start: d(-70) },
+        [
+          ["Assessment", [["Collection inventory", 8, 2], ["Scanning standards", 4, 2], ["Vendor selection", 6, 4]]],
+          ["Setup", [["Procure scanners", 7, 4], ["Configure archive system", 9, 3], ["Staff training", 4, 2]]],
+          ["Digitization", [["Scan rare books", 15, 2], ["Scan periodicals", 15, 6], ["Quality checks", 8, 4]]],
+          ["Publishing", [["Metadata tagging", 10, 2], ["Public portal", 12, 3], ["Launch event", 3, 0]]],
+        ],
+        7,
+        45,
+      ),
+    );
+    /* 9 · large · community programme */
+    out.push(
+      seq(
+        { name: "Community Health Outreach", code: "PRJ-009", client: "Barangay Health Alliance", ctype: "Non-Profit", owner: "Rina Flores", pri: "Medium", start: d(-35) },
+        [
+          ["Mobilization", [["Partner agreements", 5, 6], ["Volunteer recruitment", 8, 6], ["Budget approval", 4, 0]]],
+          ["Training", [["Volunteer orientation", 3, 6], ["Health worker training", 6, 4], ["Materials printing", 5, 5]]],
+          ["Field Delivery", [["Barangay A clinic days", 6, 6], ["Barangay B clinic days", 6, 6], ["Barangay C clinic days", 6, 6], ["Mobile screening", 8, 4]]],
+          ["Monitoring", [["Data collection", 10, 5], ["Mid-programme review", 3, 0]]],
+          ["Closing", [["Impact report", 6, 0], ["Donor presentation", 2, 0]]],
+        ],
+        6,
+        50,
+      ),
+    );
+    /* 10 · large · enterprise programme, critical */
+    out.push(
+      seq(
+        { name: "ERP Migration", code: "PRJ-010", client: "Internal", ctype: "Internal", owner: "Carlo Dizon", pri: "Critical", start: d(-100) },
+        [
+          ["Initiation", [["Business case", 6, 5], ["Steering committee setup", 3, 0], ["Vendor contract", 8, 0]]],
+          ["Analysis", [["Process review", 10, 5], ["Gap analysis", 8, 2], ["Data cleansing plan", 6, 4], ["Integration design", 9, 3]]],
+          ["Build", [["Core configuration", 14, 3], ["Finance module", 12, 1], ["Inventory module", 12, 3], ["Reports and dashboards", 9, 2], ["Integrations", 10, 3]]],
+          ["Testing", [["System testing", 10, 4], ["Data migration rehearsal", 7, 3], ["User acceptance test", 8, 0]]],
+          ["Rollout", [["End-user training", 8, 7], ["Cutover weekend", 3, 3], ["Hypercare support", 10, 4]]],
+        ],
+        14,
+        25,
+      ),
+    );
+    return out;
   }
   function demo(role) {
     ME = { ...DEMO_USERS[role] };
@@ -221,6 +336,8 @@
       saved = JSON.parse(LS.get("taskflow_demo") || "null");
     } catch (e) {}
     S = Object.assign({ view: "dash", open: null, tab: "overview", q: "", fs: "" }, saved || {});
+    if (saved && saved.seed !== SEED_V) saved = null; /* older sample data is replaced by the current set */
+    S.seed = SEED_V;
     S.projects = norm(saved && Array.isArray(saved.projects) ? saved.projects : demoSeed());
     if (S.open && !S.projects.some((p) => p.id === S.open)) (S.open = null), (S.view = "dash");
     LS.set("taskflow_demo", JSON.stringify(S));
@@ -229,17 +346,10 @@
     userBox();
     render();
   }
-  function demoSwitch(role) {
-    if (!ME || !ME.demo || ME.role === role) return;
-    ME = { ...DEMO_USERS[role] };
-    applyRole();
-    userBox();
-    render();
-    toast(`Now viewing as ${ROLE[role]}.`);
-  }
   function demoReset() {
     if (!confirm("Reset the demo to its original sample data?")) return;
     S.projects = norm(demoSeed());
+    S.seed = SEED_V;
     S.open = null;
     S.view = "dash";
     LS.set("taskflow_demo", JSON.stringify(S));
@@ -662,10 +772,9 @@
     if (o) o.remove();
     const b = document.createElement("div");
     b.className = "usr";
-    b.innerHTML = `<div class="uc">${ava(ME)}<div><b>${h(ME.full_name || ME.email)}</b><small>${h(ROLE[ME.role])}</small></div></div>${ME.demo ? `<div class="rsw" role="group" aria-label="Demo role"><span>Role</span><button data-r="member" class="${ME.role === "member" ? "on" : ""}">JPM</button><button data-r="manager" class="${ME.role === "manager" ? "on" : ""}">PM</button></div>` : ""}<button class="btn usb" id="us" aria-haspopup="menu" aria-expanded="false">${GEAR}<span>Settings</span><svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`;
+    b.innerHTML = `<div class="uc">${ava(ME)}<div><b>${h(ME.full_name || ME.email)}</b><small>${h(ROLE[ME.role])}</small></div></div><button class="btn usb" id="us" aria-haspopup="menu" aria-expanded="false">${GEAR}<span>Settings</span><svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`;
     $a("aside").appendChild(b);
     $a("#us").onclick = () => (MN ? menuClose() : menuOpen());
-    b.querySelectorAll("[data-r]").forEach((x) => (x.onclick = () => demoSwitch(x.dataset.r)));
     if (!canEdit()) {
       const n = $a("#newb");
       if (n) n.hidden = true;
