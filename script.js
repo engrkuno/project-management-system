@@ -2581,7 +2581,7 @@ $("#create").onclick = () => {
       stage = $(".wm-stage"),
       cb = $(".wm-b"),
       ct = $(".wm-t"),
-      xb = cb.getContext("2d"),
+      xb = cb.getContext("2d", { alpha: false }),
       xt = ct.getContext("2d"),
       tip = $(".wm-tip"),
       card = $(".wm-card");
@@ -2655,6 +2655,7 @@ $("#create").onclick = () => {
       fly = null,
       moving = false,
       moveT = 0,
+      topDirty = false,
       pal = PAL();
     const gp = d3.geoOrthographic().clipAngle(90).precision(0.5),
       fp = d3.geoNaturalEarth1().precision(0.5),
@@ -2795,6 +2796,32 @@ $("#create").onclick = () => {
         if (!p || p[0] < -20 || p[1] < -20 || p[0] > W + 20 || p[1] > H + 20) return;
         (groups[Math.round(p[0] / 12) + "," + Math.round(p[1] / 12)] ||= []).push({ i, p });
       });
+      /* our office in Taguig City */
+      if (!globe || d3.geoDistance(TAGUIG, c) < Math.PI / 2 - 0.02) {
+        const o = P(TAGUIG);
+        if (o && o[0] > -20 && o[0] < W + 20 && o[1] > -20 && o[1] < H + 20) {
+          xt.beginPath();
+          xt.arc(o[0], o[1], 9, 0, 2 * Math.PI);
+          xt.fillStyle = "rgba(14,24,48,.9)";
+          xt.fill();
+          xt.lineWidth = 2;
+          xt.strokeStyle = "#fff";
+          xt.stroke();
+          xt.fillStyle = "#fff";
+          xt.beginPath();
+          xt.moveTo(o[0], o[1] - 4.5);
+          xt.lineTo(o[0] + 4.5, o[1] + 3.5);
+          xt.lineTo(o[0] - 4.5, o[1] + 3.5);
+          xt.closePath();
+          xt.fill();
+          if (k >= 2) {
+            xt.font = "600 11px Inter, system-ui, sans-serif";
+            xt.textAlign = "left";
+            xt.fillStyle = pal.text;
+            xt.fillText("Our office · Taguig", o[0] + 14, o[1] + 4);
+          }
+        }
+      }
       Object.values(groups).forEach((g) =>
         g.forEach((m, n) => {
           let [x, y] = m.p;
@@ -2825,9 +2852,6 @@ $("#create").onclick = () => {
           xt.globalAlpha = 1;
         }
         xt.save();
-        xt.shadowColor = "rgba(0,20,60,.45)";
-        xt.shadowBlur = 6;
-        xt.shadowOffsetY = 2;
         xt.beginPath();
         if (i.kind === "project") xt.arc(x, y, r + (isSel || isHov ? 2 : 0), 0, 2 * Math.PI);
         else {
@@ -2880,7 +2904,10 @@ $("#create").onclick = () => {
         drawBase();
         dirty = false;
         drawTop(t);
-      } else if (pulsing() && t - (frame.l || 0) > 33) drawTop(t);
+      } else if (topDirty || (pulsing() && t - (frame.l || 0) > 33)) {
+        topDirty = false;
+        drawTop(t);
+      }
       if (dirty === false) frame.l = t;
     }
 
@@ -2915,6 +2942,21 @@ $("#create").onclick = () => {
       }
       spin = false;
       $('[data-z="spin"]').classList.remove("on");
+    }
+    /* the map opens on our office in Taguig City */
+    const TAGUIG = [121.0509, 14.5176];
+    function home() {
+      pan = [0, 0];
+      if (mode === "globe") {
+        k = 2.6;
+        rot = [-TAGUIG[0], -TAGUIG[1]];
+      } else {
+        k = 2.6;
+        fp.scale(base * k).translate([W / 2, H / 2]);
+        const q = fp(TAGUIG);
+        pan = [W / 2 - q[0], H / 2 - q[1]];
+      }
+      dirty = true;
     }
     function fit() {
       const v = vis();
@@ -2975,7 +3017,7 @@ $("#create").onclick = () => {
         if (h !== hov) {
           hov = h;
           ct.style.cursor = h ? "pointer" : "grab";
-          dirty = true;
+          topDirty = true;
         }
         if (h) {
           tip.innerHTML = `<b>${esc(h.name)}</b><span>${esc(h.sub)}</span>`;
@@ -3063,11 +3105,7 @@ $("#create").onclick = () => {
       if (t.dataset.m) {
         mode = t.dataset.m;
         host.querySelectorAll(".wm-seg button").forEach((b) => b.classList.toggle("on", b === t));
-        pan = [0, 0];
-        if (mode === "flat") k = 1;
-        else k = 1.4;
-        fit();
-        dirty = true;
+        home();
       } else if (t.dataset.g) {
         on[t.dataset.g] = !on[t.dataset.g];
         if (sel && !on[sel.g]) sel = null;
@@ -3096,12 +3134,9 @@ $("#create").onclick = () => {
     size();
     paintChips();
     paintList();
-    if (items.length) {
-      const mp = { type: "MultiPoint", coordinates: items.map(lonlat) },
-        ctr = d3.geoCentroid(mp);
-      rot = [-ctr[0], -ctr[1]];
-      k = 1;
-    }
+    home();
+    spin = false;
+    $('[data-z="spin"]').classList.remove("on");
     raf = requestAnimationFrame(frame);
     cur = {
       stop() {
