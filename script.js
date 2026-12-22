@@ -1928,6 +1928,7 @@ document.documentElement.classList.toggle("fx", !calm());
 
 /* Sidebar: a highlight that slides between Dashboard / Projects / Summary Report */
 function navIndicator() {
+  return; /* the active item is now styled directly (no sliding highlight), so the colour changes instantly */
   const as = $("aside");
   if (!as) return;
   let i = as.querySelector(".nvi");
