@@ -2571,7 +2571,7 @@ $("#create").onclick = () => {
       await load("d3.min.js");
       await load("countries.js");
     } catch (e) {
-      $(".wm-load").innerHTML = "The map data could not be loaded.<br>Missing file: <b>" + esc(e.message) + "</b><br>Copy the <b>worldmap</b> folder (countries.js, cities.js, d3.min.js) next to index.html.";
+      $(".wm-load").innerHTML = `<div class="wm-err"><b>The map data could not be loaded.</b><p>Not found: <code>${esc(e.message)}</code></p><p>Upload the <b>worldmap</b> folder (countries.js, cities.js, d3.min.js) to the same place as index.html, then reload the page.</p></div>`;
       return;
     }
     if (!host.isConnected) return;
