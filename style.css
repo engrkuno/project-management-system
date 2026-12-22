@@ -5981,3 +5981,70 @@ textarea {
   body.sb-open #sidebar .usr .uc { padding: 6px 4px; }
   body.sb-open #sidebar .usr .usb { width: auto; padding: 8px 12px; }
 }
+
+/* ===== 28 · Sidebar motion: instant active colour, labels fade with the width ===== */
+.nvi { display: none !important; }
+#sidebar a, #sidebar button:not(#rtog) {
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+#sidebar a[data-nav].on,
+#sidebar a.pi.on,
+.fx #sidebar a[data-nav].on {
+  background: color-mix(in srgb, var(--ac) 38%, var(--sb));
+  color: #fff;
+  box-shadow: none;
+}
+#sidebar a:not(.on):hover,
+#sidebar button:not(#rtog):hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+#sidebar svg { transition: none; transform: none !important; }
+@media (min-width: 801px) {
+  #sidebar a,
+  #sidebar button:not(#rtog),
+  #sidebar .brand { overflow: hidden; }
+  /* labels stay in the layout and just fade / reveal, so nothing re-wraps while the width moves */
+  #sidebar a span,
+  #sidebar button:not(#rtog) span,
+  #sidebar .brand b,
+  #sidebar .nlh > span,
+  #sidebar .usr .uc > div {
+    display: inline-block;
+    max-width: 0;
+    margin-left: 0;
+    opacity: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: max-width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.1s ease, margin 0.22s;
+  }
+  body.sb-open #sidebar a span,
+  body.sb-open #sidebar button:not(#rtog) span,
+  body.sb-open #sidebar .brand b,
+  body.sb-open #sidebar .nlh > span,
+  body.sb-open #sidebar .usr .uc > div {
+    display: inline-block;
+    max-width: 170px;
+    margin-left: 12px;
+    opacity: 1;
+    transition: max-width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.16s ease 0.09s, margin 0.22s;
+  }
+  body.sb-open #sidebar .nlh > span { margin-left: 0; }
+  #sidebar .nl:not(.nlh) {
+    display: block;
+    max-height: 0;
+    padding-block: 0;
+    margin-block: 0;
+    opacity: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: max-height 0.22s, opacity 0.1s;
+  }
+  body.sb-open #sidebar .nl:not(.nlh) { max-height: 24px; padding-block: 6px; opacity: 1; transition: max-height 0.22s, opacity 0.16s ease 0.09s; }
+  #sidebar a, #sidebar button:not(#rtog) { gap: 0; }
+  body.sb-open #sidebar a, body.sb-open #sidebar button:not(#rtog) { gap: 0; }
+  #sidebar .sl a.pi, body.sb-open #sidebar .sl a.pi { height: 34px; padding: 0 12px; }
+  #sidebar .sl a.pi { width: 42px; padding: 0; }
+  body.sb-open #sidebar .sl a.pi { width: auto; padding: 0 12px; }
+  #sidebar .nlh { justify-content: center; }
+  body.sb-open #sidebar .nlh { justify-content: space-between; }
+}
