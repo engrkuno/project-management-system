@@ -1157,75 +1157,95 @@ function report(p) {
     ovTxt = act >= 100 ? "Project complete" : { G: "On track", A: "At risk: needs attention", R: "Off track: action required" }[overall];
   const SEC = [];
   const add = (t, h) => SEC.push([t, h]);
-  /* 1 executive summary */
+  /* plain helpers for the bullet-style sections */
+  const li = (x) => `<li>${x}</li>`,
+    ul = (a) => (a.length ? `<ul class="ins">${a.map(li).join("")}</ul>` : ""),
+    n_ = (n, w, m) => `${n} ${n === 1 ? w : m || w + "s"}`,
+    vtx = (v) => (v > 0 ? `<span class="od">${v} d later</span>` : v < 0 ? `${-v} d earlier` : "on baseline"),
+    flg = (f) => f.map((x) => `${x[0].toLowerCase()}${x[1] ? " (" + x[1] + ")" : ""}`).join(", ");
   const inProg = ts.filter((t) => cls(t) === "ip").length,
     nxt = open.filter((t) => t.start <= addD(TD, 14) && end(t) >= TD).length;
+  /* 1 executive summary */
   add(
     "Executive Summary",
     `<div class="exs"><div class="exh">${ragB(overall)}<b>${ovTxt}</b></div><p>${esc(p.name)} is <b>${act}%</b> complete (<b>${pl}%</b> planned to date) with <b>${ts.length - open.length}</b> of <b>${ts.length}</b> tasks done, ${inProg} in progress and ${od.length} overdue. The forecast finish is <b>${fd(e0)}</b>, ${vf > 0 ? vf + " days after" : vf < 0 ? -vf + " days ahead of" : "in line with"} the baseline of ${fd(pf)}.${nxt ? ` ${nxt} task${nxt > 1 ? "s are" : " is"} active or due in the next 14 days.` : ""}</p>${RP.note ? `<div class="cmt"><h4>Management commentary</h4><p>${esc(RP.note).replace(/\n/g, "<br>")}</p></div>` : ""}<h4>Key findings</h4><ul class="ins">${ins.map((x) => `<li>${x}</li>`).join("")}</ul></div>`,
   );
-  /* 2 overall health */
+  /* 2 project health */
   add(
-    "Overall Project Health (RAG Status)",
-    `<div class="rgg">${H.map((h) => `<div><span class="rd" data-r="${h[1]}"></span><b>${h[0]}</b>${ragB(h[1])}<em>${h[2]}</em></div>`).join("")}</div><p class="note">Green: on plan. Amber: minor variance, monitor closely. Red: significant variance, action needed. Overall status follows the worst dimension.</p>`,
+    "Project Health",
+    ul(H.map((h) => `<b>${h[0]}</b> ${ragB(h[1])} ${h[2]}`)) +
+      `<p class="note">Green: on plan. Amber: minor variance, monitor closely. Red: significant variance, action needed. Overall status follows the worst dimension.</p>`,
   );
-  /* 3 progress & performance */
-  const cc = cnt(ts);
+  /* 3 progress & performance, with the progress curve */
+  const cc = cnt(ts),
+    doneN = ts.length - open.length;
   add(
-    "Project Progress & Performance",
-    `<div class="kp">${K.map((k) => `<div><b${k[2] ? ' class="od"' : ""}>${k[0]}</b><span>${k[1]}</span></div>`).join("")}</div>
-<h4>Progress curve (cumulative % complete)</h4>${svg}<div class="lgd"><span><i style="border-color:var(--mu);border-top-style:dashed"></i>Baseline plan</span><span><i style="border-color:var(--ac)"></i>Current schedule</span><span><i style="border-color:var(--tx)"></i>Actual progress today (${act}%)</span></div>
-<div class="r2c"><div><h4>Task status</h4>${rdonut(cc, ts.length ? Math.round(((ts.length - open.length) / ts.length) * 100) + "%" : "0%", "tasks done")}</div><div><h4>Phase progress: planned vs actual</h4>${hbars(ph.map((x) => ({ l: x.h.name, b: x.q, a: x.g, cb: "#94a3b8", ca: x.h.color, t: x.g + "% / " + x.q + "%" })), 100)}${lgn([["Planned to date", "#94a3b8"], ["Actual", "var(--ac)"]])}</div></div>`,
+    "Progress & Performance",
+    `<div class="kp">${K.map((k) => `<div><b${k[2] ? ' class="od"' : ""}>${k[0]}</b><span>${k[1]}</span></div>`).join("")}</div>` +
+      ul([
+        `Actual progress is <b>${act}%</b> against <b>${pl}%</b> planned to date${act >= pl ? ", on or ahead of plan" : `, a shortfall of ${pl - act} percentage points${act < pl - 5 ? " that needs recovery action" : ""}`}${spi != null ? ` (SPI ${spi.toFixed(2)})` : ""}.`,
+        `<b>${doneN}</b> of ${ts.length} tasks are complete, ${cc[1].v} in progress, ${cc[2].v} not started and ${cc[3].v ? `<span class="od">${cc[3].v} overdue</span>` : "none overdue"}.`,
+        ...ph.map((x) => `<b>${esc(x.h.name)}</b>: ${x.g}% complete against ${x.q}% planned (${n_(x.n, "task")}), ${x.fl.toLowerCase()}.`),
+      ]) +
+      `<h4>Progress curve (cumulative % complete)</h4>${svg}<div class="lgd"><span><i style="border-color:var(--mu);border-top-style:dashed"></i>Baseline plan</span><span><i style="border-color:var(--ac)"></i>Current schedule</span><span><i style="border-color:var(--tx)"></i>Actual progress today (${act}%)</span></div>`,
   );
-  /* 4 scope & tasks */
-  add(
-    "Scope & Tasks",
-    `<div class="r2c"><div><h4>Tasks by phase and status</h4>${stackb(ph.map((x) => ({ l: x.h.name, t: x.n, segs: cnt(ts.filter((t) => t.ph === x.h.id)).map((o) => ({ v: o.v, c: o.c })) })))}${lgn(Object.values(SM).map((v) => [v[0], v[1]]))}</div><div><h4>Effort by phase (days)</h4>${rdonut(ph.map((x) => ({ l: x.h.name, c: x.h.color, v: x.ad })), W, "days")}</div></div>
-<div class="tsc"><table class="rt"><thead><tr><th>Phase</th><th class="n">Tasks</th><th class="n">Days</th><th class="n">Complete</th><th class="n">In progress</th><th class="n">Not started</th><th class="n">Overdue</th><th class="n">Progress</th></tr></thead><tbody>${ph
-      .map((x) => {
-        const c = cnt(ts.filter((t) => t.ph === x.h.id));
-        return `<tr><td><i class="dot" style="background:${x.h.color}"></i><b>${esc(x.h.name)}</b></td><td class="n">${x.n}</td><td class="n">${x.ad}</td><td class="n">${c[0].v}</td><td class="n">${c[1].v}</td><td class="n">${c[2].v}</td><td class="n ${c[3].v ? "od" : ""}">${c[3].v}</td><td class="n">${x.g}%</td></tr>`;
-      })
-      .join("")}</tbody></table></div>`,
-  );
-  /* 5 schedule & milestones */
+  /* 4 schedule & milestones */
   add(
     "Schedule & Milestones",
-    `<div class="r2c"><div class="r2w"><h4>Phase milestones</h4><div class="tsc"><table class="rt"><thead><tr><th>Milestone (phase complete)</th><th>Baseline</th><th>Forecast</th><th class="n">Variance</th><th>Status</th></tr></thead><tbody>${ph
-      .map((x) => `<tr><td><i class="dot" style="background:${x.h.color}"></i>${esc(x.h.name)}</td><td>${fd(x.pe)}</td><td>${fd(x.ae)}</td><td class="n ${x.ev > 0 ? "od" : ""}">${x.ev > 0 ? "+" : ""}${x.ev} d</td><td>${fl(x.fl)}</td></tr>`)
-      .join("")}<tr class="tot"><td><b>Project completion</b></td><td>${fd(pf)}</td><td>${fd(e0)}</td><td class="n ${vf > 0 ? "od" : ""}">${vf > 0 ? "+" : ""}${vf} d</td><td>${fl(act >= 100 ? "Complete" : vf > 7 ? "Behind" : vf > 0 ? "Watch" : "On Track")}</td></tr></tbody></table></div></div><div><h4>Finish variance by phase (days)</h4>${hbars(
-      ph.map((x) => ({ l: x.h.name, a: Math.abs(x.ev), ca: x.ev > 0 ? RC.od : RC.done, t: (x.ev > 0 ? "+" : x.ev < 0 ? "−" : "") + Math.abs(x.ev) + " d" })),
-      Math.max(5, ...ph.map((x) => Math.abs(x.ev))),
-    )}${lgn([["Later than baseline", RC.od], ["On or ahead of baseline", RC.done]])}</div></div>`,
+    ul([
+      ...ph.map((x) => `<b>${esc(x.h.name)}</b>: forecast finish ${fd(x.ae)} versus baseline ${fd(x.pe)} (${vtx(x.ev)}); status ${x.fl.toLowerCase()}.`),
+      `<b>Project completion</b>: forecast ${fd(e0)} versus baseline ${fd(pf)} (${vtx(vf)}).`,
+      ...(worst && worst.ev > 0 ? [`The largest slip is in <b>${esc(worst.h.name)}</b>, at ${worst.ev} days after baseline.`] : []),
+    ]),
   );
-  /* 6 timeline */
+  /* 5 timeline */
   if (S.rpg) add("Project Timeline / Gantt Chart", ganttReport(p, ph));
-  /* 7 risks & issues */
+  /* 6 scope & resources */
+  const big = [...ph].sort((a, b) => b.ad - a.ad)[0];
+  add(
+    "Scope & Resources",
+    ul([
+      `The scope covers ${n_(ph.length, "phase")}, ${n_(ts.length, "task")} and ${n_(W, "working day")} of effort, scheduled ${fd(s0)} to ${fd(e0)}.${big && ph.length > 1 ? ` ${esc(big.h.name)} is the largest phase at ${Math.round((big.ad / W) * 100)}% of effort.` : ""}`,
+      ...wr.map(([k, o]) => `<b>${esc(k)}</b>: ${n_(o.n, "task")}, ${o.d} days (${Math.round((o.d / W) * 100)}% of effort), ${Math.round(o.w / o.d)}% complete${o.od ? `, <span class="od">${o.od} overdue</span>` : ""}${o.nx ? `, next due ${fd(o.nx)}` : ""}.`),
+      ...(un_(open) ? [`<span class="od">${n_(un_(open), "open task")}</span> still ${un_(open) === 1 ? "needs" : "need"} an owner.`] : []),
+    ]),
+  );
+  /* 7 risks, issues and dependencies (only when there is something to report) */
   const auto = [];
-  if (od.length) auto.push(`${od.length} open task${od.length > 1 ? "s are" : " is"} past the planned finish date.`);
-  ph.filter((x) => x.ev > 0 && x.g < 100).forEach((x) => auto.push(`Phase "${esc(x.h.name)}" is forecast ${x.ev} days after its baseline.`));
-  if (un_(open)) auto.push(`${un_(open)} open task${un_(open) > 1 ? "s have" : " has"} no assignee.`);
-  if (rk.length || auto.length) {
-    const im = ["High", "Medium", "Low"].map((k, i) => ({ l: k, c: [RC.R, RC.A, RC.G][i], v: rkOpen.filter((r) => r.imp === k).length }));
+  if (od.length) auto.push(`${n_(od.length, "open task")} ${od.length === 1 ? "is" : "are"} past the planned finish date.`);
+  ph.filter((x) => x.ev > 0 && x.g < 100).forEach((x) => auto.push(`Phase <b>${esc(x.h.name)}</b> is forecast ${x.ev} days after its baseline.`));
+  if (un_(open)) auto.push(`${n_(un_(open), "open task")} ${un_(open) === 1 ? "has" : "have"} no assignee.`);
+  const dc = L("dc"),
+    rb = (r) => [r.imp ? `${esc(r.imp)} impact` : "", r.mit ? `action: ${esc(r.mit)}` : "", r.own ? `owner: ${esc(r.own)}` : "", r.st ? esc(r.st) : ""].filter(Boolean).join("; ");
+  if (rk.length || auto.length || dc.length)
     add(
-      "Risks & Issues",
-      `${auto.length ? `<h4>Detected from schedule data</h4><ul class="ins">${auto.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}${
-        rk.length
-          ? `<div class="r2c"><div class="r2w"><h4>Risk and issue register</h4><div class="tsc"><table class="rt"><thead><tr><th>Type</th><th>Description</th><th>Impact</th><th>Mitigation / resolution</th><th>Owner</th><th>Status</th></tr></thead><tbody>${rk
-              .map((r) => `<tr><td>${esc(r.t || "")}</td><td>${esc(r.d || "")}</td><td><span class="imp" data-i="${esc(r.imp || "")}">${esc(r.imp || "—")}</span></td><td>${esc(r.mit || "")}</td><td>${esc(r.own || "")}</td><td>${esc(r.st || "")}</td></tr>`)
-              .join("")}</tbody></table></div></div><div><h4>Open items by impact</h4>${rdonut(im, rkOpen.length, "open")}</div></div>`
-          : ""
-      }`,
+      "Risks, Issues & Dependencies",
+      ul([
+        ...auto,
+        ...rk.map((r) => `<b>${esc(r.t || "Risk")}</b>: ${esc(r.d || "")}${rb(r) ? ` (${rb(r)})` : ""}.`),
+        ...dc.map((r) => `<b>${esc(r.t || "Dependency")}</b>: ${esc(r.d || "")}${r.from ? `, needed from ${esc(r.from)}` : ""}${r.due ? ` by ${fd(r.due)}` : ""}${r.st ? ` (${esc(r.st)})` : ""}.`),
+      ]),
     );
-  }
-  /* 8 dependencies & decisions */
-  const dc = L("dc");
-  if (dc.length)
-    add(
-      "Dependencies & Decisions Needed",
-      `<div class="tsc"><table class="rt"><thead><tr><th>Type</th><th>Item</th><th>Needed from</th><th>Needed by</th><th>Status</th></tr></thead><tbody>${dc.map((r) => `<tr><td>${esc(r.t || "")}</td><td>${esc(r.d || "")}</td><td>${esc(r.from || "")}</td><td>${sd(r.due)}</td><td>${esc(r.st || "")}</td></tr>`).join("")}</tbody></table></div>`,
-    );
-  /* 9 budget */
+  /* 8 accomplishments and next steps */
+  const dn = ts.filter((t) => t.pct >= 100).sort((a, b) => (end(a) < end(b) ? 1 : -1)),
+    nx = open.filter((t) => t.start <= addD(TD, 14) || end(t) <= addD(TD, 14)).sort((a, b) => (end(a) < end(b) ? -1 : 1)).slice(0, 6),
+    fu = at.filter((x) => !nx.includes(x.t)).slice(0, 5);
+  add(
+    "Accomplishments & Next Steps",
+    (dn.length
+      ? `<h4>Completed</h4>` +
+        ul([
+          ...ph.filter((x) => x.g >= 100).map((x) => `Phase <b>${esc(x.h.name)}</b> is complete (${n_(x.n, "task")}).`),
+          `<b>${dn.length}</b> of ${ts.length} tasks are complete, ${act}% of planned effort.`,
+          ...dn.slice(0, 3).map((t) => `${esc(t.name)} (${esc(t.asg || "unassigned")}), finished ${fd(end(t))}.`),
+        ])
+      : "") +
+      (nx.length
+        ? `<h4>Next 14 days</h4>` + ul(nx.map((t) => `<b>${esc(t.name)}</b> (${esc(phName(p, t.ph))}, ${esc(t.asg || "unassigned")}): ${t.pct}% complete, ${end(t) < TD ? `<span class="od">overdue since ${fd(end(t))}</span>` : `due ${fd(end(t))}`}.`))
+        : "") +
+      (fu.length ? `<h4>Needs follow-up</h4>` + ul(fu.map(({ t, f }) => `<b>${esc(t.name)}</b> (${esc(t.asg || "unassigned")}): ${flg(f)}.`)) : ""),
+  );
+  /* optional sections, shown only when the Report inputs hold entries */
   if (hasB) {
     const cu = B.cur || "",
       ap = numv(B.appr),
@@ -1233,123 +1253,34 @@ function report(p) {
       eac = numv(B.fc) || (cpi ? ap / cpi : ap),
       sp = ap ? Math.round((ac / ap) * 100) : 0;
     add(
-      "Budget & Financial Status",
-      `<div class="kp k4"><div><b>${money(cu, ap)}</b><span>Approved budget</span></div><div><b>${money(cu, ac)}</b><span>Actual spend (${sp}%)</span></div><div><b>${money(cu, ap - ac)}</b><span>Remaining</span></div><div><b${eac > ap ? ' class="od"' : ""}>${money(cu, eac)}</b><span>Forecast at completion</span></div></div>
-<div class="r2c"><div><h4>Budget vs forecast</h4>${hbars([{ l: "Approved", a: ap, ca: "#94a3b8", t: money(cu, ap) }, { l: "Actual to date", a: ac, ca: "var(--ac)", t: money(cu, ac) }, { l: "Forecast", a: eac, ca: eac > ap ? RC.od : RC.done, t: money(cu, eac) }], Math.max(ap, ac, eac, 1))}</div><div><h4>Spend vs work complete</h4>${hbars([{ l: "Budget spent", a: sp, ca: sp > act + 5 ? RC.od : "var(--ac)", t: sp + "%" }, { l: "Work complete", a: act, ca: RC.done, t: act + "%" }], 100)}<p class="note">${cpi != null ? `Cost performance index (CPI) ${cpi.toFixed(2)}: ${cpi >= 1 ? "work is delivered at or below the planned cost" : "work is costing more than planned"}. ` : ""}Forecast variance at completion: ${eac - ap > 0 ? "+" : ""}${money(cu, eac - ap)}.</p></div></div>`,
+      "Budget",
+      ul([
+        `Approved budget <b>${money(cu, ap)}</b>; actual spend <b>${money(cu, ac)}</b> (${sp}%); remaining ${money(cu, ap - ac)}.`,
+        `Forecast at completion is <b${eac > ap ? ' class="od"' : ""}>${money(cu, eac)}</b>${eac > ap ? `, ${money(cu, eac - ap)} over budget` : ", within budget"}.`,
+        `${sp}% of budget is spent against ${act}% of work complete${sp > act + 5 ? ", so spending needs review" : ""}.`,
+      ]),
     );
   }
-  /* 10 resources */
-  add(
-    "Resource Status",
-    `<div class="r2c"><div class="r2w"><div class="tsc"><table class="rt"><thead><tr><th>Assignee</th><th class="n">Tasks</th><th class="n">Days</th><th>Share of effort</th><th class="n">Avg. progress</th><th class="n">In progress</th><th class="n">Overdue</th><th>Next due</th></tr></thead><tbody>${wr.map(([k, o]) => `<tr><td><b>${esc(k)}</b></td><td class="n">${o.n}</td><td class="n">${o.d}</td><td><div class="pc"><div class="pb"><i style="width:${Math.round((o.d / W) * 100)}%"></i></div><span>${Math.round((o.d / W) * 100)}%</span></div></td><td class="n">${Math.round(o.w / o.d)}%</td><td class="n">${o.ip}</td><td class="n ${o.od ? "od" : ""}">${o.od}</td><td>${o.nx ? fd(o.nx) : "—"}</td></tr>`).join("")}</tbody></table></div></div><div><h4>Effort share (days)</h4>${rdonut(wr.map(([k, o], i) => ({ l: k, c: COL[i % COL.length], v: o.d })), W, "days")}</div></div>`,
-  );
-  /* 11 accomplishments */
-  const dn = ts.filter((t) => t.pct >= 100).sort((a, b) => (end(a) < end(b) ? 1 : -1));
-  if (dn.length)
-    add(
-      "Key Accomplishments",
-      `<ul class="ins">${ph.filter((x) => x.g >= 100).map((x) => `<li>Phase <b>${esc(x.h.name)}</b> completed (${x.n} tasks).</li>`).join("")}<li><b>${dn.length}</b> of ${ts.length} tasks completed, representing ${act}% of planned effort.</li></ul><div class="tsc"><table class="rt"><thead><tr><th>Recently completed task</th><th>Phase</th><th>Assignee</th><th>Finished</th></tr></thead><tbody>${dn
-        .slice(0, 8)
-        .map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(phName(p, t.ph))}</td><td>${esc(t.asg || "—")}</td><td>${fd(end(t))}</td></tr>`)
-        .join("")}</tbody></table></div>`,
-    );
-  /* 12 next steps */
-  const nx = open.filter((t) => t.start <= addD(TD, 14) || end(t) <= addD(TD, 14)).sort((a, b) => (end(a) < end(b) ? -1 : 1)).slice(0, 10);
-  if (nx.length)
-    add(
-      "Next Steps & Priorities",
-      `<div class="tsc"><table class="rt"><thead><tr><th>Task</th><th>Phase</th><th>Assignee</th><th>Start</th><th>Due</th><th class="n">Progress</th></tr></thead><tbody>${nx.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(phName(p, t.ph))}</td><td>${esc(t.asg || "—")}</td><td>${fd(t.start)}</td><td class="${end(t) < TD ? "od" : ""}">${fd(end(t))}</td><td class="n">${t.pct}%</td></tr>`).join("")}</tbody></table></div>`,
-    );
-  /* 13 action items */
-  if (at.length)
-    add(
-      "Action Items & Follow-ups",
-      `<div class="tsc"><table class="rt"><thead><tr><th>Task</th><th>Phase</th><th>Owner</th><th>Due</th><th class="n">%</th><th>Flags</th></tr></thead><tbody>${at.map(({ t, f }) => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(phName(p, t.ph))}</td><td>${esc(t.asg || "—")}</td><td>${fd(end(t))}</td><td class="n">${t.pct}%</td><td>${f.map((x) => fl(x[0], x[0] + ": " + x[1])).join("")}</td></tr>`).join("")}</tbody></table></div>`,
-    );
-  /* 14 change requests */
   const cr = L("cr");
-  if (cr.length) {
-    const cs = ["Approved", "Pending", "Rejected"].map((k, i) => ({ l: k, c: [RC.done, RC.A, RC.od][i], v: cr.filter((r) => r.st === k).length }));
-    add(
-      "Change Requests",
-      `<div class="r2c"><div class="r2w"><div class="tsc"><table class="rt"><thead><tr><th>Change</th><th>Area</th><th>Date</th><th>Status</th></tr></thead><tbody>${cr.map((r) => `<tr><td>${esc(r.d || "")}</td><td>${esc(r.a || "")}</td><td>${sd(r.dt)}</td><td>${esc(r.st || "")}</td></tr>`).join("")}</tbody></table></div></div><div>${rdonut(cs, cr.length, "requests")}</div></div>`,
-    );
-  }
-  /* 15 quality */
+  if (cr.length)
+    add("Change Requests", ul(cr.map((r) => `${esc(r.d || "")}${r.a ? ` (${esc(r.a)})` : ""}${r.dt ? `, ${fd(r.dt)}` : ""}: <b>${esc(r.st || "—")}</b>.`)));
   if (hasQ) {
-    const tt = numv(Q.tt),
-      tp = numv(Q.tp),
-      df = [["Critical", numv(Q.dc), RC.od], ["Major", numv(Q.dj), RC.A], ["Minor", numv(Q.dm), "#94a3b8"]];
+    const nD = numv(Q.dc) + numv(Q.dj) + numv(Q.dm);
     add(
-      "Quality Status",
-      `<div class="kp k4"><div><b>${pass == null ? "–" : Math.round(pass) + "%"}</b><span>Tests passed (${tp}/${tt})</span></div><div><b${numv(Q.dc) ? ' class="od"' : ""}>${df.reduce((a, d) => a + d[1], 0)}</b><span>Open defects</span></div><div><b>${numv(Q.at) ? numv(Q.am) + " / " + numv(Q.at) : "–"}</b><span>Acceptance criteria met</span></div><div><b>${numv(Q.at) ? Math.round((numv(Q.am) / numv(Q.at)) * 100) + "%" : "–"}</b><span>Acceptance rate</span></div></div>
-<div class="r2c">${tt ? `<div><h4>Test results</h4>${rdonut([{ l: "Passed", c: RC.done, v: tp }, { l: "Failed or pending", c: RC.od, v: Math.max(0, tt - tp) }], Math.round(pass) + "%", "passed")}</div>` : ""}<div><h4>Open defects by severity</h4>${colchart(df.map((d) => ({ l: d[0], v: d[1], t: d[1], c: d[2] })))}</div></div>`,
+      "Quality",
+      ul([
+        ...(pass != null ? [`<b>${Math.round(pass)}%</b> of tests passed (${numv(Q.tp)} of ${numv(Q.tt)}).`] : []),
+        `${nD ? `${n_(nD, "open defect")}: ${numv(Q.dc)} critical, ${numv(Q.dj)} major, ${numv(Q.dm)} minor.` : "No open defects are recorded."}`,
+        ...(numv(Q.at) ? [`${numv(Q.am)} of ${numv(Q.at)} acceptance criteria met.`] : []),
+      ]),
     );
   }
-  /* 16 stakeholders */
   const sh = L("sh");
   if (sh.length)
-    add(
-      "Stakeholder & Communication Updates",
-      `<div class="tsc"><table class="rt"><thead><tr><th>Date</th><th>Stakeholder</th><th>Update / feedback</th><th>Escalated</th></tr></thead><tbody>${sh.map((r) => `<tr><td>${sd(r.dt)}</td><td>${esc(r.who || "")}</td><td>${esc(r.d || "")}</td><td>${esc(r.esc || "No")}</td></tr>`).join("")}</tbody></table></div>`,
-    );
-  /* brief narrative under each section heading, written only from the project's own data */
-  const s_ = (n, w, m) => `${n} ${n === 1 ? w : m || w + "s"}`,
-    be = (n) => (n === 1 ? "is" : "are"),
-    list = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0] || ""),
-    NAR = {};
-  {
-    const bad = H.filter((h) => h[1] === "R").map((h) => h[0]),
-      mid = H.filter((h) => h[1] === "A").map((h) => h[0]);
-    NAR["Overall Project Health (RAG Status)"] =
-      bad.length || mid.length
-        ? `${bad.length ? `${list(bad)} ${be(bad.length)} rated Red and ${bad.length === 1 ? "requires" : "require"} action. ` : ""}${mid.length ? `${list(mid)} ${be(mid.length)} rated Amber and should be monitored closely.` : ""}`
-        : "All assessed dimensions are rated Green; no corrective action is indicated at this time.";
-    NAR["Project Progress & Performance"] =
-      act >= 100
-        ? "All planned work has been completed."
-        : `The project is ${act === pl ? "level with" : `${Math.abs(act - pl)} percentage points ${act > pl ? "ahead of" : "behind"}`} the planned position to date${act < pl - 5 ? ", and recovery measures are recommended for the remaining work" : ""}.`;
-    const big = [...ph].sort((a, b) => b.ad - a.ad)[0];
-    NAR["Scope & Tasks"] = `The scope covers ${s_(ph.length, "phase")}, ${s_(ts.length, "task")} and ${s_(W, "working day")} of effort.${big && ph.length > 1 ? ` ${esc(big.h.name)} carries the largest share at ${Math.round((big.ad / W) * 100)}%.` : ""}`;
-    const late = ph.filter((x) => x.ev > 0);
-    NAR["Schedule & Milestones"] = `${late.length ? `${late.length} of ${s_(ph.length, "phase")} ${be(late.length)} forecast to finish after baseline.` : "No phase is forecast to finish after its baseline."} ${ph.some((x) => x.fl === "Behind") ? `On progress, ${s_(ph.filter((x) => x.fl === "Behind").length, "phase")} ${be(ph.filter((x) => x.fl === "Behind").length)} currently marked Behind. ` : ""}Project completion is ${vf > 0 ? `expected ${s_(vf, "day")} later than planned` : vf < 0 ? `expected ${s_(-vf, "day")} earlier than planned` : "expected on the baseline date"}.`;
-    const nowN = open.filter((t) => t.start <= TD && end(t) >= TD).length;
-    NAR["Project Timeline / Gantt Chart"] = `The schedule runs from ${fd(s0)} to ${fd(e0)}. ${nowN ? `${s_(nowN, "open task")} ${be(nowN)} scheduled for today.` : "No open task is scheduled for today."}`;
-    NAR["Risks & Issues"] = rk.length
-      ? `The register holds ${s_(rk.length, "entry", "entries")}, of which ${rkOpen.length} ${be(rkOpen.length)} open and ${hiN} ${be(hiN)} rated high impact.`
-      : "No risks or issues have been logged; the points below are derived from schedule data.";
-    const dcl = L("dc");
-    NAR["Dependencies & Decisions Needed"] = `${s_(dcl.length, "dependency or decision item", "dependency and decision items")} ${be(dcl.length)} recorded below for follow-up with the responsible parties.`;
-    if (hasB) {
-      const ap = numv(B.appr),
-        sp = ap ? Math.round((numv(B.act) / ap) * 100) : null;
-      NAR["Budget & Financial Status"] =
-        sp == null
-          ? "Spend has been recorded, but no approved budget is entered for comparison."
-          : `${sp}% of the approved budget has been spent against ${act}% of work completed${sp > act + 5 ? ", so spending warrants closer review" : ""}.`;
-    }
-    const top = wr.filter((x) => x[0] !== "Unassigned")[0],
-      nU = un_(open);
-    NAR["Resource Status"] = `${top ? `${esc(top[0])} holds the largest assigned workload at ${Math.round((top[1].d / W) * 100)}% of total effort.` : "No tasks have a named assignee yet."}${nU ? ` ${s_(nU, "open task")} still ${nU === 1 ? "needs" : "need"} an owner.` : ""}`;
-    const last = ts.filter((t) => t.pct >= 100).sort((a, b) => (end(a) < end(b) ? 1 : -1))[0];
-    if (last) NAR["Key Accomplishments"] = `The most recently completed item is ${esc(last.name)}, finished ${fd(end(last))}.`;
-    NAR["Next Steps & Priorities"] = `Priority should go to ${od.length ? "clearing overdue work first, followed by " : ""}tasks starting or finishing within the next 14 days.`;
-    const nOd = at.filter((x) => x.t.pct < 100 && end(x.t) < TD).length;
-    NAR["Action Items & Follow-ups"] = `${s_(at.length, "task")} listed below ${at.length === 1 ? "requires" : "require"} follow-up${nOd ? `, including ${nOd} overdue` : ""}. Owners should confirm recovery dates.`;
-    const crl = L("cr"),
-      pend = crl.filter((r) => r.st === "Pending").length;
-    NAR["Change Requests"] = `${s_(crl.length, "change request")} ${crl.length === 1 ? "has" : "have"} been recorded${pend ? `, with ${pend} awaiting a decision` : ""}.`;
-    if (hasQ) {
-      const nD = numv(Q.dc) + numv(Q.dj) + numv(Q.dm);
-      NAR["Quality Status"] = `${pass != null ? `The current test pass rate is ${Math.round(pass)}%. ` : ""}${nD ? `${s_(nD, "defect")} ${nD === 1 ? "remains" : "remain"} open, ${numv(Q.dc)} of them critical.` : "No open defects are recorded."}`;
-    }
-    const shl = L("sh"),
-      nE = shl.filter((r) => r.esc === "Yes").length;
-    NAR["Stakeholder & Communication Updates"] = `${s_(shl.length, "communication update")} ${shl.length === 1 ? "is" : "are"} recorded${nE ? `, including ${s_(nE, "escalation")}` : ""}.`;
-  }
+    add("Stakeholder Updates", ul(sh.map((r) => `${r.dt ? fd(r.dt) + ", " : ""}<b>${esc(r.who || "")}</b>: ${esc(r.d || "")}${r.esc === "Yes" ? " (escalated)" : ""}.`)));
   return `<div class="rpt"><div class="tool"><button class="btn p" id="prr">🖨 Print Report</button><label class="gck"><input type="checkbox" data-rpg${S.rpg ? " checked" : ""}> Include Gantt chart</label></div>${rin(p)}
  <div class="rh"><div><h2>${esc(p.name)}</h2><span class="sub">Project status report · generated ${fd(TD)}</span></div><dl class="rm"><div><dt>Project ID</dt><dd>${esc(p.code)}</dd></div><div><dt>Client</dt><dd>${esc(p.client || "—")}</dd></div><div><dt>Owner</dt><dd>${esc(p.owner || "—")}</dd></div><div><dt>Priority</dt><dd>${esc(p.pri || "—")}</dd></div><div><dt>Status</dt><dd>${esc(stOf(p))}</dd></div><div><dt>Schedule</dt><dd>${rg(s0, e0)}</dd></div></dl></div>
- ${SEC.map(([t, h], i) => `<section class="rs"><h3><span>${i + 1}</span>${t}</h3>${NAR[t] ? `<p class="nar">${NAR[t]}</p>` : ""}${h}</section>`).join("")}</div>`;
+ ${SEC.map(([t, h], i) => `<section class="rs"><h3><span>${i + 1}</span>${t}</h3>${h}</section>`).join("")}</div>`;
 }
 /* ---------- 5.9 Project page: header, tabs, Gantt toolbar and sizing ---------- */
 
