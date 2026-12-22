@@ -396,11 +396,64 @@ const prow = () =>
 const plist = () =>
   `<div class="tool"><input id="q" placeholder="Search projects, clients, owners…" value="${esc(S.q)}"><select id="fs"><option value="">All Statuses</option>${opts(STATUS, S.fs)}</select></div><div class="gw"><table class="lt"><thead><tr><th>Project</th><th>Client</th><th>Owner</th><th>Progress</th><th>Current Phase</th><th>Priority</th><th>Status</th><th>Due</th><th>Remarks</th><th></th></tr></thead><tbody id="pl">${prow()}</tbody></table></div>`;
 
+/* ---------- World Map data: where a project is, and which business partners work with it ---------- */
+const GRP = (p) => (p.status === "Completed" || prog(p) >= 100 ? "complete" : (p.status === "Not Started" && prog(p) === 0) || p.start > TD ? "future" : "ongoing"),
+  placeName = (l) => (l ? [l.n, l.c].filter(Boolean).join(", ") : "");
+function mapItems() {
+  const out = [],
+    pt = new Map();
+  S.projects.forEach((p) => {
+    const l = p.loc;
+    if (!l || typeof l.lat !== "number") return;
+    const [a, b] = span(p),
+      ps = (p.partners || []).filter((x) => x.loc && typeof x.loc.lat === "number"),
+      it = {
+        id: "p:" + p.id,
+        kind: "project",
+        pid: p.id,
+        g: GRP(p),
+        name: p.name,
+        sub: placeName(l) + " · " + prog(p) + "%",
+        place: placeName(l),
+        lat: l.lat,
+        lng: l.lng,
+        pct: prog(p),
+        owner: p.owner,
+        client: p.client,
+        dates: fd(a) + " to " + fd(b),
+        links: [],
+        partnerNames: (p.partners || []).map((x) => x.name),
+      };
+    ps.forEach((x) => {
+      const key = [x.kind, (x.name || "").toLowerCase(), x.loc.lat, x.loc.lng].join("|");
+      let o = pt.get(key);
+      if (!o) {
+        o = { id: "b:" + key, kind: "partner", g: x.kind === "Local" ? "local" : "foreign", name: x.name || "Partner", sub: placeName(x.loc), place: placeName(x.loc), lat: x.loc.lat, lng: x.loc.lng, projs: [] };
+        pt.set(key, o);
+      }
+      o.projs.push({ id: p.id, name: p.name });
+      it.links.push(o.id);
+    });
+    out.push(it);
+  });
+  return out.concat([...pt.values()]);
+}
+/* Overview card: project location and business partners, each located by searching a city */
+function geoCard(p) {
+  const picker = (key) => `<div class="pk" data-pk="${key}"><input type="search" placeholder="Search a city…" autocomplete="off" aria-label="Search a city"><div class="pkr"></div></div>`,
+    where = (l, key) => (l ? `<span class="lc">${esc(placeName(l))}</span><button class="lx" data-lx="${key}" title="Remove location">Clear</button>` : `<span class="lc none">No location set</span>`);
+  const rows = (p.partners || [])
+    .map(
+      (x) => `<div class="ptr"><input data-pt="name" data-id="${x.id}" value="${esc(x.name)}" placeholder="Partner name"><select data-pt="kind" data-id="${x.id}"><option${x.kind === "Foreign" ? " selected" : ""}>Foreign</option><option${x.kind === "Local" ? " selected" : ""}>Local</option></select><div class="pl">${where(x.loc, x.id)}${picker(x.id)}</div><button class="dl" data-delpt="${x.id}" title="Remove partner">×</button></div>`,
+    )
+    .join("");
+  return `<div class="card geo"><h3>Location & Business Partners</h3><p class="sub">Shown on the World Map. Search a city to set where the project or partner is based.</p><div class="ptr one"><b>Project location</b><div class="pl">${where(p.loc, "p")}${picker("p")}</div></div><h4>Business partners</h4>${rows || '<p class="sub">No partners yet.</p>'}<button class="btn" data-addpt>+ Add partner</button></div>`;
+}
 /* ---------- 5.3 Overview tab ---------- */
 
 function overview(p) {
   return `<div class="card"><h3>Project Details</h3><div class="fg"><div><label>Project Name</label><input data-pf="name" value="${esc(p.name)}"></div><div><label>Project ID</label><input data-pf="code" value="${esc(p.code)}"></div><div><label>Client/Customer</label><input data-pf="client" value="${esc(p.client)}"></div><div><label>Client Type</label><select data-pf="ctype">${opts(CT, p.ctype)}</select></div><div><label>Project Owner</label><input data-pf="owner" value="${esc(p.owner)}"></div><div><label>Remarks</label><input data-pf="remarks" value="${esc(p.remarks)}"></div><div class="w"><label>Description</label><textarea rows="3" data-pf="desc">${esc(p.desc)}</textarea></div></div></div>
-<div class="card"><h3>Phase Progress</h3>${p.phases
+${geoCard(p)}<div class="card"><h3>Phase Progress</h3>${p.phases
     .map((ph) => {
       const ts = p.tasks.filter((t) => t.ph === ph.id),
         w = ts.reduce((a, t) => a + t.days, 0) || 1,
@@ -1364,11 +1417,17 @@ function render() {
     .forEach((a) =>
       a.classList.toggle(
         "on",
-        a.dataset.nav === (S.view === "dash" ? "dash" : S.view === "summary" ? "summary" : "proj"),
+        a.dataset.nav === (S.view === "dash" ? "dash" : S.view === "summary" ? "summary" : S.view === "map" ? "map" : "proj"),
       ),
     );
   const p = cur();
-  if (S.view === "detail" && p) {
+  if (window.WMap && S.view !== "map") WMap.destroy();
+  if (S.view === "map") {
+    $("#ttl").textContent = "World Map";
+    $("#app").innerHTML = `<div id="wmv"></div>`;
+    if (window.WMap) WMap.mount($("#wmv"), mapItems());
+    else $("#wmv").innerHTML = '<p class="emp">The map files are missing. Copy the worldmap folder next to index.html.</p>';
+  } else if (S.view === "detail" && p) {
     $("#ttl").textContent = p.name;
     $("#app").innerHTML = detail(p);
   } else if (S.view === "summary") {
@@ -2368,3 +2427,61 @@ $("#create").onclick = () => {
    ====================================================================== */
 
 /* first render() is called by auth.js after sign-in */
+
+/* World Map: place search, partners */
+(function () {
+  let t;
+  const target = (p, key) => (key === "p" ? p : (p.partners || []).find((x) => x.id === key));
+  document.addEventListener("input", (e) => {
+    const inp = e.target.closest && e.target.closest(".pk input");
+    if (!inp || !window.WMap) return;
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      const box = inp.parentElement.querySelector(".pkr"),
+        list = await WMap.search(inp.value);
+      inp._res = list;
+      box.innerHTML = list.length ? list.map((c, i) => `<button data-pick="${i}">${esc(c.n)}<span>${esc(c.c)}</span></button>`).join("") : inp.value.trim().length > 1 ? '<em class="none">No city found</em>' : "";
+    }, 160);
+  });
+  document.addEventListener("click", (e) => {
+    const p = S.projects.find((x) => x.id === S.open),
+      T = e.target.closest ? e.target : null;
+    if (!T || !p) return;
+    const pick = T.closest("[data-pick]");
+    if (pick) {
+      const pk = pick.closest(".pk"),
+        c = pk.querySelector("input")._res[+pick.dataset.pick],
+        o = target(p, pk.dataset.pk);
+      if (o) {
+        o.loc = { n: c.n, c: c.c, lat: c.lat, lng: c.lng };
+        save();
+        render();
+      }
+    } else if (T.closest("[data-lx]")) {
+      const o = target(p, T.closest("[data-lx]").dataset.lx);
+      if (o) {
+        delete o.loc;
+        save();
+        render();
+      }
+    } else if (T.closest("[data-addpt]")) {
+      (p.partners = p.partners || []).push({ id: uid(), name: "", kind: "Foreign" });
+      save();
+      render();
+    } else if (T.closest("[data-delpt]")) {
+      p.partners = (p.partners || []).filter((x) => x.id !== T.closest("[data-delpt]").dataset.delpt);
+      save();
+      render();
+    }
+  });
+  document.addEventListener("change", (e) => {
+    const el = e.target,
+      p = S.projects.find((x) => x.id === S.open);
+    if (!p || !el.dataset || el.dataset.pt === undefined) return;
+    const o = (p.partners || []).find((x) => x.id === el.dataset.id);
+    if (o) {
+      o[el.dataset.pt] = el.value;
+      save();
+    }
+  });
+})();
