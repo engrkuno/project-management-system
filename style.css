@@ -5646,3 +5646,4 @@ select {
 .wm-list button.on em{color:var(--mu)}
 .wm{grid-template-rows:minmax(0,1fr)}.wm-stage,.wm-list{min-height:0}
 @media(max-width:900px){.wm{grid-template-rows:minmax(420px,60vh) auto}}
+.wm-err{max-width:460px;padding:0 20px;text-align:center;line-height:1.5}.wm-err p{margin:8px 0 0}.wm-err code{display:inline-block;word-break:break-all;font-size:11.5px;color:var(--tx)}
