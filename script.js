@@ -2490,18 +2490,35 @@ $("#create").onclick = () => {
 /* Taskflow World Map: a globe and a flat map showing project and business-partner locations.
    Loads its map data on first use: d3 (drawing), countries (shapes) and, only when a place is searched, cities. */
 (function () {
-  const BASE = ((document.currentScript && document.currentScript.src.replace(/[^/]*$/, "")) || "") + "worldmap/";
-  const done = {};
+  const HERE = (document.currentScript && document.currentScript.src.replace(/[^/]*$/, "")) || "";
+  /* data files are looked for in a "worldmap" folder first, then next to index.html */
+  const BASES = [HERE + "worldmap/", HERE],
+    done = {};
+  const tryLoad = (src) =>
+    new Promise((ok, no) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = ok;
+      s.onerror = () => {
+        s.remove();
+        no(new Error(src));
+      };
+      document.head.append(s);
+    });
   const load = (f) =>
     (done[f] =
       done[f] ||
-      new Promise((ok, no) => {
-        const s = document.createElement("script");
-        s.src = BASE + f;
-        s.onload = ok;
-        s.onerror = () => no(new Error(s.src));
-        document.head.append(s);
-      }));
+      (async () => {
+        let last;
+        for (const b of BASES) {
+          try {
+            return await tryLoad(b + f);
+          } catch (e) {
+            last = e;
+          }
+        }
+        throw new Error(BASES.map((b) => b + f).join(" or "));
+      })());
   const plain = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -2571,7 +2588,7 @@ $("#create").onclick = () => {
       await load("d3.min.js");
       await load("countries.js");
     } catch (e) {
-      $(".wm-load").innerHTML = `<div class="wm-err"><b>The map data could not be loaded.</b><p>Not found: <code>${esc(e.message)}</code></p><p>Upload the <b>worldmap</b> folder (countries.js, cities.js, d3.min.js) to the same place as index.html, then reload the page.</p></div>`;
+      $(".wm-load").innerHTML = `<div class="wm-err"><b>The map data could not be loaded.</b><p>Not found: <code>${esc(e.message)}</code></p><p>Keep countries.js, cities.js and d3.min.js next to index.html (or inside a <b>worldmap</b> folder), then reload the page.</p></div>`;
       return;
     }
     if (!host.isConnected) return;
