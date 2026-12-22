@@ -5936,3 +5936,48 @@ textarea {
 .pl .pr b {
   font-size: 13px;
 }
+
+/* sidebar hide / reveal button (desktop) */
+#rtog { display: none; }
+@media (min-width: 801px) {
+  #sidebar { transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); z-index: 60; }
+  #sidebar #rtog {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 22px;
+    right: -13px;
+    z-index: 30;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--sb);
+    color: #fff;
+    border: 2px solid #fff;
+    box-shadow: 0 2px 8px rgba(8, 18, 40, 0.25);
+    cursor: pointer;
+  }
+  #sidebar #rtog svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.22s; }
+  body.sb-open #sidebar #rtog svg { transform: rotate(180deg); }
+  /* expanded: icons with labels */
+  body.sb-open #sidebar { width: 220px; padding: 14px 12px; align-items: stretch; }
+  body.sb-open #sidebar .brand { padding: 2px 8px 14px; }
+  body.sb-open #sidebar .brand b { display: inline; }
+  body.sb-open #sidebar .nl:not(.nlh) { display: block; }
+  body.sb-open #sidebar .nlh { padding: 0 8px; margin: 10px 0 0; justify-content: space-between; }
+  body.sb-open #sidebar .nlh > span { display: inline; }
+  body.sb-open #sidebar a,
+  body.sb-open #sidebar button:not(#rtog) {
+    width: auto; height: auto; padding: 10px 12px; gap: 12px; justify-content: flex-start;
+  }
+  body.sb-open #sidebar .nlh button { width: 26px; height: 26px; padding: 0; justify-content: center; }
+  body.sb-open #sidebar a span,
+  body.sb-open #sidebar button:not(#rtog) span { display: inline; }
+  body.sb-open #sidebar .sl { align-items: stretch; }
+  body.sb-open #sidebar .sl a.pi { height: auto; padding: 8px 12px; }
+  body.sb-open #sidebar .usr { align-items: stretch; }
+  body.sb-open #sidebar .usr .uc > div { display: block; }
+  body.sb-open #sidebar .usr .uc { padding: 6px 4px; }
+  body.sb-open #sidebar .usr .usb { width: auto; padding: 8px 12px; }
+}
