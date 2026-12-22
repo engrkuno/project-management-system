@@ -5543,3 +5543,13 @@ select {
  main>*{max-width:none}
 }
 @media screen{.rpt:not(.sm) .sc{max-width:none}}
+
+/* ===== 32 · Timeline bars: rounded bar with percentage, thin baseline underneath ===== */
+:is(.lane,.sheet .scl) .bar{top:calc(5px*var(--ky,1));height:calc(20px*var(--ky,1));border-radius:calc(5px*var(--ky,1));box-shadow:none;color:#fff;font-size:max(7px,calc(11px*var(--ky,1)));font-weight:600;line-height:calc(20px*var(--ky,1));white-space:nowrap}
+:is(.lane,.sheet .scl) .bar span{position:relative;z-index:1;padding-left:calc(6px*var(--ky,1))}
+:is(.lane,.sheet .scl) .bar i{position:absolute;inset:0 auto 0 0;height:auto}
+:is(.lane,.sheet .scl) .bar.pl{top:calc(27px*var(--ky,1));height:calc(2px*var(--ky,1));border-radius:2px;background:var(--mu);opacity:.7}
+:is(.lane,.sheet .scl) .bar.sum{top:calc(14px*var(--ky,1));height:calc(6px*var(--ky,1));border-radius:calc(3px*var(--ky,1));opacity:.75}
+.sheet .scl{transform:none;height:calc(35px*var(--ky,1))}
+:is(.lane,.sheet .scl) .bar{display:flex;align-items:center;line-height:1}
+:is(.lane,.sheet .scl) .bar.pl{height:calc(1.5px*var(--ky,1));min-height:1px;opacity:.55}
