@@ -498,7 +498,7 @@ const bars = (t, ph, rs, PL, n) => {
     (PL
       ? `<div class="bar pl" title="Planned: ${fd(pS(t))} – ${fd(pe)}" style="left:${pct(diff(rs, pS(t)), n)}%;width:${pct(pD(t), n)}%"></div>`
       : "") +
-    `<div class="bar" title="${esc(t.name)}" style="left:${pct(diff(rs, t.start), n)}%;width:${pct(t.days, n)}%;background:${ph.color}"><i style="width:${t.pct}%"></i>${ov}</div>`
+    `<div class="bar" title="${esc(t.name)}" style="left:${pct(diff(rs, t.start), n)}%;width:${pct(t.days, n)}%;background:${ph.color}"><i style="width:${t.pct}%"></i>${ov}<span>${t.pct}%</span></div>`
   );
 };
 /* Gantt column visibility. Until the user chooses, the Planned and Actual columns are shown only
@@ -2169,7 +2169,7 @@ function fit(on) {
               return line(
                 r,
                 cell(NW, name) +
-                  `<div class="tc" style="width:${tw}px;height:${rh}px"><div class="scl" style="width:${tw}px;transform:scale(1,${sy})">${r.k === "p" ? psum(r.ts, r.h, rs, n) : bars(r.t, r.h, rs, PL, n)}${tlp}</div></div>`,
+                  `<div class="tc" style="width:${tw}px;height:${rh}px"><div class="scl" style="width:${tw}px;--ky:${sy}">${r.k === "p" ? psum(r.ts, r.h, rs, n) : bars(r.t, r.h, rs, PL, n)}${tlp}</div></div>`,
               );
             })
             .join(""),
