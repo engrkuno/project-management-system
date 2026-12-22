@@ -2948,10 +2948,10 @@ $("#create").onclick = () => {
     function home() {
       pan = [0, 0];
       if (mode === "globe") {
-        k = 2.6;
+        k = 22;
         rot = [-TAGUIG[0], -TAGUIG[1]];
       } else {
-        k = 2.6;
+        k = 22;
         fp.scale(base * k).translate([W / 2, H / 2]);
         const q = fp(TAGUIG);
         pan = [W / 2 - q[0], H / 2 - q[1]];
