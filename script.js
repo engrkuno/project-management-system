@@ -3118,7 +3118,7 @@ $("#create").onclick = () => {
   const tip = document.createElement("div");
   tip.id = "rtip";
   document.body.append(tip);
-  const rail = () => matchMedia("(min-width:801px)").matches,
+  const rail = () => matchMedia("(min-width:801px)").matches && !document.body.classList.contains("sb-open"),
     pick = "#sidebar a, #sidebar button, #sidebar .uc",
     hide = () => tip.classList.remove("on"),
     show = (e) => {
@@ -3139,4 +3139,36 @@ $("#create").onclick = () => {
   });
   document.addEventListener("focusout", hide);
   document.addEventListener("click", hide);
+})();
+
+/* ---------- sidebar: round button on its edge hides or reveals the labels ---------- */
+(function () {
+  const sb = document.getElementById("sidebar");
+  if (!sb) return;
+  const b = document.createElement("button");
+  b.id = "rtog";
+  b.type = "button";
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  sb.append(b);
+  const set = (open) => {
+    document.body.classList.toggle("sb-open", open);
+    b.setAttribute("aria-label", open ? "Hide sidebar labels" : "Show sidebar labels");
+    b.setAttribute("aria-expanded", open);
+    if (typeof navIndicator === "function") {
+      navIndicator();
+      setTimeout(navIndicator, 260);
+    }
+    try {
+      localStorage.setItem("tf_sb", open ? "1" : "0");
+    } catch (e) {}
+  };
+  let saved = "0";
+  try {
+    saved = localStorage.getItem("tf_sb") || "0";
+  } catch (e) {}
+  set(saved === "1");
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    set(!document.body.classList.contains("sb-open"));
+  });
 })();
