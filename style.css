@@ -5713,3 +5713,226 @@ select {
  .rpt:not(.sm){max-width:none}
  .rpt:not(.sm) .rs{margin-bottom:12px}
 }
+
+/* ======================================================================
+   27 · Growly theme: near-black icon rail, white rounded workspace, thin-outlined
+        cards, small calm type, pill buttons. Sidebar shows icons only on desktop;
+        the name pops up when the pointer is over an icon.
+   ====================================================================== */
+:root {
+  --bg: #fff;
+  --card: #fff;
+  --tx: #121c33;
+  --mu: #7d889e;
+  --bd: #edf0f5;
+  --ac: #1d74e0;
+  --ac2: #e8f1fd;
+  --sb: #0e1830;
+  --sh: none;
+  --y: #f6c85f;
+  --g: #6fcf8e;
+}
+:root[data-theme="dark"] {
+  --bg: #0c1426;
+  --card: #111c33;
+  --tx: #e6ecf7;
+  --mu: #8b99b5;
+  --bd: #1d2b48;
+  --ac: #4a9bff;
+  --ac2: #132a4d;
+  --sb: #060c19;
+}
+@media screen {
+  body {
+    background: var(--sb);
+  }
+}
+.card {
+  border: 1px solid var(--bd);
+  border-radius: 16px;
+  box-shadow: none;
+  padding: 16px 18px;
+}
+.card h3 {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+}
+.btn {
+  border-radius: 999px;
+  border: 1px solid var(--bd);
+  background: var(--card);
+  color: var(--tx);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: none;
+}
+.btn.p {
+  background: var(--ac);
+  border-color: var(--ac);
+  color: #fff;
+}
+.tb {
+  background: var(--bg);
+  border-bottom: 0;
+  padding: 18px 28px 8px;
+}
+.tb h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+input,
+select,
+textarea {
+  border-radius: 10px;
+}
+@media (min-width: 801px) {
+  .app {
+    background: var(--sb);
+  }
+  .mn {
+    background: var(--bg);
+    margin: 10px 10px 10px 0;
+    border-radius: 22px;
+    min-height: calc(100vh - 20px);
+    overflow: clip;
+  }
+  .tb {
+    border-radius: 22px 22px 0 0;
+  }
+  #sidebar {
+    width: 68px;
+    padding: 14px 0;
+    align-items: center;
+    gap: 6px;
+    overflow: visible;
+  }
+  #sidebar .brand {
+    padding: 2px 0 12px;
+  }
+  #sidebar .brand b,
+  #sidebar .nl:not(.nlh) {
+    display: none;
+  }
+  #sidebar .nlh {
+    padding: 0;
+    margin: 6px 0 0;
+    justify-content: center;
+  }
+  #sidebar .nlh > span {
+    display: none;
+  }
+  #sidebar a,
+  #sidebar button {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    border-radius: 12px;
+    flex: none;
+  }
+  #sidebar a span,
+  #sidebar button span {
+    display: none;
+  }
+  #sidebar svg {
+    width: 20px;
+    height: 20px;
+  }
+  #sidebar .sl {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    max-height: 38vh;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    width: 100%;
+  }
+  #sidebar .sl a.pi {
+    height: 30px;
+  }
+  #sidebar .sl .dot {
+    width: 9px;
+    height: 9px;
+  }
+  #sidebar .usr {
+    padding: 0;
+    background: none;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+  #sidebar .usr .uc > div {
+    display: none;
+  }
+  #sidebar .usr .uc {
+    padding: 0;
+    background: none;
+  }
+  #sidebar .usr .usb {
+    background: none;
+    border: 0;
+    color: inherit;
+  }
+}
+/* pop-up name beside a rail icon */
+#rtip {
+  position: fixed;
+  z-index: 900;
+  transform: translateY(-50%);
+  background: #0e1830;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+  box-shadow: 0 4px 14px rgba(8, 18, 40, 0.25);
+}
+#rtip.on {
+  opacity: 1;
+}
+[data-theme="dark"] #rtip {
+  background: #1d2b48;
+}
+@media print {
+  #rtip {
+    display: none;
+  }
+}
+/* dashboard: calmer, smaller type */
+.db-h h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.kpi .kx b {
+  font-size: 18px;
+  font-weight: 600;
+}
+.card .ch h3,
+.ch h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.tkg .tk h4 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.rgl .rl b {
+  font-size: 22px;
+  font-weight: 600;
+}
+.dm b {
+  font-size: 14px;
+}
+.pl .pr b {
+  font-size: 13px;
+}
