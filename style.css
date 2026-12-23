@@ -5578,74 +5578,6 @@ select {
 }
 .gx-t .gx-bar{clip-path:none;border-radius:4px}
 
-/* ===== 34 · World Map ===== */
-.wm{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;height:calc(100vh - 128px);min-height:520px}
-.wm-stage{position:relative;overflow:hidden;border-radius:14px;border:1px solid var(--bd);background:#eaf2fb;user-select:none}
-.wm-b,.wm-t{position:absolute;inset:0}
-.wm-t{cursor:grab;touch-action:none}
-.wm-load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mu);font-size:13px}
-.wm-bar{position:absolute;top:12px;left:12px;right:60px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
-.wm-bar>*{pointer-events:auto}
-.wm-seg,.wm-chips{display:flex;gap:2px;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(8px);border:1px solid var(--bd);flex-wrap:wrap}
-.wm-seg button,.wm-chips button{border:0;background:none;color:var(--mu);font:inherit;font-size:11.5px;padding:5px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.wm-seg button.on{background:var(--ac);color:#fff}
-.wm-chips button i{width:9px;height:9px;border-radius:50%;background:var(--c);opacity:.35}
-.wm-chips button i.dm{border-radius:2px;transform:rotate(45deg) scale(.85)}
-.wm-chips button.on{color:var(--tx)}
-.wm-chips button.on i{opacity:1}
-.wm-chips button b{font-weight:600;color:var(--mu)}
-.wm-chips button.lnk.on{color:var(--ac)}
-.wm-zoom{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:6px}
-.wm-zoom button{width:32px;height:32px;border-radius:10px;border:1px solid var(--bd);background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(8px);color:var(--tx);font-size:16px;cursor:pointer}
-.wm-zoom button.on{color:var(--ac)}
-.wm-tip{position:absolute;display:none;pointer-events:none;padding:7px 10px;border-radius:9px;background:var(--card);border:1px solid var(--bd);box-shadow:0 6px 20px #0002;font-size:12px;max-width:220px}
-.wm-tip b,.wm-tip span{display:block}
-.wm-tip span{color:var(--mu);font-size:11px;margin-top:1px}
-.wm-card{position:absolute;left:12px;bottom:12px;width:min(300px,calc(100% - 24px));padding:14px 14px 12px;border-radius:14px;background:var(--card);border:1px solid var(--bd);box-shadow:0 10px 30px #0003}
-.wm-card[hidden]{display:none}
-.wm-card .x{position:absolute;top:8px;right:8px;border:0;background:none;font-size:18px;line-height:1;color:var(--mu);cursor:pointer}
-.wm-card .wtg{display:inline-block;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
-.wm-card h4{margin:7px 0 1px;font-size:14px}
-.wm-card p{margin:0;color:var(--mu);font-size:12px}
-.wm-card .sm{margin-top:5px;font-size:11.5px}
-.wm-card .pb{height:5px;border-radius:3px;background:var(--bd);margin:9px 0 2px;overflow:hidden}
-.wm-card .pb i{display:block;height:100%}
-.wm-card .go,.wm-card .lk{display:block;margin-top:8px;padding:6px 12px;border-radius:9px;border:1px solid var(--bd);background:none;color:var(--ac);font:inherit;font-size:12px;cursor:pointer;text-align:left}
-.wm-card .go{background:var(--ac);color:#fff;border-color:var(--ac);text-align:center}
-.wm-card .lk{margin-top:4px}
-.wm-list{overflow:auto;border:1px solid var(--bd);border-radius:14px;background:var(--card);padding:6px}
-.wm-list h5{margin:10px 8px 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);display:flex;justify-content:space-between}
-.wm-list button{display:flex;gap:10px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:8px;border-radius:10px;color:var(--tx);font:inherit;cursor:pointer}
-.wm-list button:hover,.wm-list button.on{background:color-mix(in srgb,var(--ac) 9%,transparent)}
-.wm-list i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
-.wm-list i.dm{border-radius:2px;transform:rotate(45deg) scale(.9)}
-.wm-list span{min-width:0}
-.wm-list b,.wm-list em{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wm-list b{font-size:12.5px;font-weight:600}
-.wm-list em{font-style:normal;font-size:11px;color:var(--mu)}
-@media(max-width:900px){.wm{grid-template-columns:1fr;grid-template-rows:minmax(420px,60vh) auto;height:auto}.wm-list{max-height:320px}}
-/* Overview: location and partners */
-.geo h4{margin:14px 0 6px;font-size:12px}
-.ptr{display:grid;grid-template-columns:minmax(120px,1fr) 100px minmax(220px,1.6fr) 28px;gap:8px;align-items:start;margin:0 0 8px}
-.ptr.one{grid-template-columns:130px minmax(220px,1fr)}
-.ptr.one b{font-size:12.5px;padding-top:6px}
-.pl{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;position:relative}
-.pl .lc{font-size:12px}
-.pl .lc.none{color:var(--mu)}
-.pl .lx,.ptr .dl{border:0;background:none;color:var(--mu);cursor:pointer;font-size:11px}
-.ptr .dl{font-size:16px}
-.pk{position:relative;flex:1 1 150px}
-.pk input{width:100%}
-.pkr{position:absolute;z-index:30;left:0;right:0;top:100%;background:var(--card);border:1px solid var(--bd);border-radius:10px;box-shadow:0 10px 26px #0003;overflow:hidden}
-.pkr:empty{display:none}
-.pkr button{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;background:none;padding:7px 10px;font:inherit;font-size:12px;color:var(--tx);cursor:pointer;text-align:left}
-.pkr button:hover{background:color-mix(in srgb,var(--ac) 10%,transparent)}
-.pkr button span,.pkr .none{color:var(--mu);font-size:11px;padding:6px 10px}
-.wm-list button.on b,.wm-list button:hover b{color:var(--tx)}
-.wm-list button.on em{color:var(--mu)}
-.wm{grid-template-rows:minmax(0,1fr)}.wm-stage,.wm-list{min-height:0}
-@media(max-width:900px){.wm{grid-template-rows:minmax(420px,60vh) auto}}
-.wm-err{max-width:460px;padding:0 20px;text-align:center;line-height:1.5}.wm-err p{margin:8px 0 0}.wm-err code{display:inline-block;word-break:break-all;font-size:11.5px;color:var(--tx)}
 
 /* ===== 26 · Report: minimalist (small type, hairlines, compact charts) ===== */
 .rpt:not(.sm){max-width:860px;margin-inline:auto;font-size:9pt}
@@ -6052,3 +5984,6 @@ textarea {
 /* Gantt & Tasks: no inner scroll areas, the page's own scroll bar does the work */
 #gw, #gv { max-height: none !important; overflow-y: visible; }
 #gv { margin-top: 16px; }
+/* Gantt & Tasks: no inner scroll bars at all; the tables always fit the page width and the browser's own scroll bar does the rest */
+#gw, #gv { overflow: visible !important; max-height: none !important; }
+#gw table, #gv table { min-width: 0 !important; width: 100%; }
