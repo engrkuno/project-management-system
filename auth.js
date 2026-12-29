@@ -73,6 +73,9 @@
   };
   window.tfRole = () => (ME ? ME.role : "");
   window.tfWho = () => (ME ? ME.full_name || ME.email : "");
+  window.tfAccount = () =>
+    ME ? { name: ME.full_name || ME.email, email: ME.email || "", role: ROLE[ME.role], avatar: ava(ME, "xl"), demo: !!ME.demo } : null;
+  window.tfRun = (k) => ({ pf: profile, tm: team, pw: pwDialog, tp: tplManager, ex: exportBackup, rs: demoReset, so: () => out() })[k]();
   window.tfToast = (t) => toast(t);
   const gate = document.createElement("div");
   gate.id = "auth";
