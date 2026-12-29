@@ -9,7 +9,7 @@
  *   3. Session          enter, sign out, idle timeout
  *   4. Cloud sync       projects / phases / tasks tables, live updates
  *   5. Avatars          photo or initials
- *   6. Settings menu    sidebar user box, profile, export backup
+ *   6. Account          sidebar user box, profile, export backup
  *   7. Templates        save a project as a template, manage templates
  *   8. Presence         who is online (private Realtime channel) and last seen
  *   9. Account dialogs  Team & Access (everyone sees the team; admins edit roles), Change Password
@@ -75,13 +75,14 @@
   window.tfWho = () => (ME ? ME.full_name || ME.email : "");
   window.tfAccount = () =>
     ME ? { name: ME.full_name || ME.email, email: ME.email || "", role: ROLE[ME.role], avatar: ava(ME, "xl"), demo: !!ME.demo } : null;
-  window.tfRun = (k) => ({ pf: profile, tm: team, pw: pwDialog, tp: tplManager, ex: exportBackup, rs: demoReset, so: () => out() })[k]();
+  window.tfTeam = team;
+  window.tfRun = (k) => ({ pf: profile, pw: pwDialog, tp: tplManager, ex: exportBackup, rs: demoReset, so: () => out() })[k]();
   window.tfToast = (t) => toast(t);
   const gate = document.createElement("div");
   gate.id = "auth";
   document.body.appendChild(gate);
   const card = (x) => {
-    gate.innerHTML = `<div class="ac"><div class="brand"><i>◆</i><b>Taskflow</b></div>${x}</div>`;
+    gate.innerHTML = `<div class="ac"><div class="brand"><i><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M22.4 8.3A10 10 0 1 0 22.4 23.7" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/><circle cx="17" cy="16" r="3.2" fill="currentColor"/></svg></i><b>Centra</b></div>${x}</div>`;
   };
   const msg = (t, ok) => {
     const m = $a("#am");
@@ -177,7 +178,7 @@
 
   /* ---------- Demo mode: sample data on this device only, switch between JPM and PM ---------- */
   const DEMO_USERS = {
-    manager: { id: "demo", email: "sample@demo.taskflow", full_name: "Sample User", role: "manager", active: true, avatar: null, demo: true },
+    manager: { id: "demo", email: "sample@demo.centra", full_name: "Sample User", role: "manager", active: true, avatar: null, demo: true },
   };
   const SEED_V = 4; /* raise this number to replace the sample projects saved in an earlier visit */
   function demoSeed() {
@@ -402,7 +403,7 @@
       .select("id,email,full_name,role,active,avatar")
       .eq("id", session.user.id)
       .maybeSingle();
-    if (pr.error || !pr.data) return blocked("This account has no access to Taskflow. Ask an administrator.");
+    if (pr.error || !pr.data) return blocked("This account has no access to Centra. Ask an administrator.");
     if (!pr.data.active) return blocked("Your account is waiting for activation by an administrator.");
     ME = pr.data;
     let rows;
@@ -728,89 +729,14 @@
     });
   }
 
-  /* ---------- 6. Sidebar user box + Settings menu (profile · export · sign out) ---------- */
-  const GEAR =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
-  const IC2 = {
-    pf: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-    tm: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M17 4.5a3.5 3.5 0 0 1 0 7M22 20a7 7 0 0 0-4-6.3"/>',
-    pw: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
-    tp: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
-    ex: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
-    so: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>',
-    rs: '<path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/>',
-  };
-  let MN = null;
-  function menuClose() {
-    if (MN) {
-      MN.remove();
-      MN = null;
-    }
-    const b = $a("#us");
-    if (b) b.setAttribute("aria-expanded", "false");
-  }
-  function menuOpen() {
-    menuClose();
-    const b = $a("#us"),
-      r = b.getBoundingClientRect(),
-      it = (ME.demo
-        ? [
-            ["rs", "Reset Demo Data"],
-            ["ex", "Export Backup"],
-            ["so", "Exit Demo"],
-          ]
-        : [
-            ["pf", "Profile"],
-            ["tm", "Team & Access"],
-            ["pw", "Change Password"],
-            ["tp", "Manage Templates"],
-            ["ex", "Export Backup"],
-            ["so", "Sign Out"],
-          ]);
-    MN = document.createElement("div");
-    MN.className = "umenu";
-    MN.setAttribute("role", "menu");
-    MN.style.left = Math.max(8, Math.min(r.left, innerWidth - 248)) + "px";
-    MN.style.bottom = innerHeight - r.top + 10 + "px";
-    MN.innerHTML =
-      `<div class="uh">${ava(ME, "lg")}<div><b>${h(ME.full_name || ME.email)}</b><small>${h(ME.email || "")}</small></div></div>` +
-      it
-        .map(
-          ([k, l]) =>
-            `${k === "so" ? "<hr>" : ""}<button role="menuitem" class="mi${k === "so" ? " dg" : ""}" data-m="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC2[k]}</svg>${h(l)}${k === "tm" && ONLINE.size ? `<span class="bdg">${ONLINE.size} online</span>` : ""}</button>`,
-        )
-        .join("");
-    document.body.appendChild(MN);
-    b.setAttribute("aria-expanded", "true");
-    MN.onclick = (e) => {
-      const m = e.target.closest("[data-m]");
-      if (!m) return;
-      menuClose();
-      ({ pf: profile, tm: team, pw: pwDialog, tp: tplManager, ex: exportBackup, rs: demoReset, so: () => out() })[
-        m.dataset.m
-      ]();
-    };
-    const f = MN.querySelector(".mi");
-    if (f) f.focus({ preventScroll: true });
-  }
-  document.addEventListener("click", (e) => {
-    if (MN && !e.target.closest(".umenu,#us")) menuClose();
-  });
-  addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && MN) {
-      menuClose();
-      const b = $a("#us");
-      if (b) b.focus();
-    }
-  });
+  /* ---------- 6. Sidebar user box (opens Settings → Profile) ---------- */
   function userBox() {
     const o = $a(".usr");
     if (o) o.remove();
     const b = document.createElement("div");
     b.className = "usr";
-    b.innerHTML = `<div class="uc">${ava(ME)}<div><b>${h(ME.full_name || ME.email)}</b><small>${h(ROLE[ME.role])}</small></div></div><button class="btn usb" id="us" aria-haspopup="menu" aria-expanded="false">${GEAR}<span>Settings</span><svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`;
+    b.innerHTML = `<div class="uc" data-nav="settings" data-st="profile" tabindex="0" role="button" aria-label="Open your profile">${ava(ME)}<div><b>${h(ME.full_name || ME.email)}</b><small>${h(ROLE[ME.role])}</small></div></div>`;
     $a("aside").appendChild(b);
-    $a("#us").onclick = () => (MN ? menuClose() : menuOpen());
     if (!canEdit()) {
       const n = $a("#newb");
       if (n) n.hidden = true;
@@ -869,7 +795,7 @@
         ),
         a = document.createElement("a");
       a.href = URL.createObjectURL(b);
-      a.download = `taskflow-backup-${TD}.json`;
+      a.download = `centra-backup-${TD}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1019,13 +945,9 @@
 
   /* ---------- 9. Account dialogs (Team & Access · Change Password) ---------- */
   const ROLEKEY = `<div class="rolekey"><div><b>Administrator</b><span>Everything, including this page</span></div><div><b>Project Manager (PM)</b><span>Edit, delete projects and phases, approve deletion requests</span></div><div><b>Junior PM (JPM)</b><span>Edit; deleting a project is a request the PM approves</span></div><div><b>Viewer</b><span>Read-only</span></div></div>`;
-  async function team() {
+  async function team(o) {
     const adm = ME.role === "admin";
-    const o = dlg(
-      `<h2>Team &amp; Access</h2><p class="sub">${adm ? "Activate people and choose a role. Changes apply immediately." : "Everyone in your workspace. A green dot means online now."}</p><p class="tcount" id="tcount"></p><div id="tl" class="tmw">Loading…</div>${adm ? ROLEKEY : ""}<div class="ub"><button class="btn" id="dc">Close</button></div>`,
-      "wide",
-    );
-    o.querySelector("#dc").onclick = () => o.remove();
+    o.innerHTML = `<h3>Team &amp; Access</h3><p class="sub">${adm ? "Activate people and choose a role. Changes apply immediately." : "Everyone in your workspace. A green dot means online now."}</p><p class="tcount" id="tcount"></p><div id="tl" class="tmw">Loading…</div>${adm ? ROLEKEY : ""}`;
     const { data, error } = await sb
         .from("taskflow_profiles")
         .select("id,email,full_name,role,active,avatar,last_seen")
@@ -1071,7 +993,7 @@
         ME = { ...ME, role };
         userBox();
         applyRole();
-        o.remove();
+        render();
         return toast(`Your role is now ${ROLE[role]}.`);
       }
       toast("Saved.");
