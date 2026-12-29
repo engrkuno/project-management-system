@@ -356,3 +356,84 @@
   html body .dh { margin-bottom: 14px; }
   html body .pstats { margin-top: 4px; }
 }
+
+@media screen {
+  /* ---------- settings ---------- */
+  .set { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .setnav { display: flex; flex-direction: column; gap: 3px; }
+  .setnav button { display: flex; align-items: center; gap: 12px; border: 0; background: none; color: var(--tx); border-radius: 12px; padding: 12px; font: 500 13.5px Inter, sans-serif; cursor: pointer; text-align: left; white-space: nowrap; }
+  .setnav button:hover { background: color-mix(in srgb, var(--tx) 7%, transparent); }
+  .setnav button[aria-current] { background: var(--accent); color: var(--ink); font-weight: 600; }
+  html body .setbody .card { margin: 0 0 16px; padding: 22px; }
+  .setbody .card > .sub { margin: -8px 0 16px; }
+  .thms { display: flex; flex-wrap: wrap; gap: 16px; }
+  .thm { width: 150px; padding: 8px 8px 10px; border: 0; border-radius: 16px; background: var(--soft); color: var(--tx); cursor: pointer; text-align: left; font: 600 12.5px Inter, sans-serif; }
+  .thm[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
+  .mini { display: flex; gap: 4px; height: 80px; padding: 6px; border-radius: 10px; margin-bottom: 10px; background: #f4f3ef; }
+  .mini i { border-radius: 4px; background: #fff; flex: 1; } .mini i:first-child { flex: 0 0 38px; background: var(--accent); }
+  .mini.dark { background: #18181b; } .mini.dark i:last-child { background: #2a2a27; }
+  .sws { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px; }
+  .sw { width: 36px; height: 36px; border-radius: 50%; border: 0; cursor: pointer; color: var(--ink); font: 700 16px Inter, sans-serif; }
+  .sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--tx); }
+  .sw[aria-pressed="true"]::after { content: "✓"; }
+  .me { display: flex; align-items: center; gap: 18px; }
+  .me .av { width: 72px; height: 72px; font-size: 22px; flex: none; }
+  .me b { display: block; font-size: 18px; } .me small { display: block; color: var(--mu); margin-bottom: 6px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
+  .card h3 + .acts { margin-top: 0; }
+  .mate, .opt { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .mate b { margin-right: auto; } .mate > span:not(.av, .tag) { color: var(--mu); font-size: 12.5px; }
+  .opt { justify-content: space-between; cursor: pointer; } .opt small { display: block; color: var(--mu); }
+  html body .opt input { appearance: none; width: 42px; height: 24px; flex: none; border: 0; border-radius: 99px; background: var(--soft); position: relative; cursor: pointer; padding: 0; }
+  html body .opt input::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0003; left: 3px; top: 3px; transition: left 0.2s; }
+  html body .opt input:checked { background: var(--accent); }
+  html body .opt input:checked::after { left: 21px; background: var(--ink); }
+  .parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); column-gap: 16px; }
+  .clr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .clr i { display: block; height: 54px; border-radius: 12px; margin-bottom: 8px; }
+  .clr b, .clr code { display: block; font-size: 11.5px; } .clr code { color: var(--mu); }
+  .typ { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 7px 0; }
+  .typ small, .d5 { color: var(--mu); font-size: 12px; }
+  .d1, .d2, .d3 { font-family: Display, Inter, sans-serif; font-weight: 700; } .d1 { font-size: 32px; line-height: 1.15; } .d2 { font-size: 22px; } .d3 { font-size: 17px; }
+  mark { background: linear-gradient(transparent 62%, var(--accent) 62%); color: inherit; }
+  html body .btn.ghost { background: none; } html body .btn.danger { background: var(--coral-s); }
+  html body .btn:disabled { opacity: 0.45; cursor: default; transform: none; }
+  .forms { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .forms label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; min-width: 0; }
+  .forms :is(input, select) { width: 100%; min-width: 0; }
+  .seg2.demo { display: inline-flex; margin-bottom: 14px; }
+  .parts .meter { margin-top: 10px; }
+
+  /* ---------- bell ---------- */
+  #tbbell { position: relative; }
+  #tbbell i { position: absolute; top: 10px; right: 11px; width: 9px; height: 9px; border-radius: 50%; background: #ff7a4d; }
+  .npop { position: fixed; z-index: 960; top: 66px; right: 24px; width: min(340px, calc(100vw - 24px)); max-height: min(440px, 70vh); overflow: auto; padding: 18px; background: var(--card); color: var(--tx); border: 1px solid var(--bd); border-radius: 18px; box-shadow: 0 24px 60px -24px #0006; }
+  .npop h3 { margin: 0; font-size: 16px; } .npop .ch { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+
+  /* the account card keeps its menu; the Settings page now carries the word "Settings" */
+  html body #sidebar #us > span { font-size: 0; }
+
+  @media (max-width: 800px) {
+    .set { grid-template-columns: minmax(0, 1fr); }
+    .setnav { flex-direction: row; overflow-x: auto; }
+    .npop { right: 12px; }
+  }
+  @media (max-width: 600px) { .clr { grid-template-columns: 1fr 1fr; } .forms { grid-template-columns: minmax(0, 1fr); } }
+}
+@media print { .npop, .set { display: none !important; } }
+@media screen {
+  body[data-view="settings"] .pagehead .ha { display: none; }
+  /* the top bar has the theme button, so the sidebar stays short enough not to scroll */
+  html body #sidebar #theme { display: none; }
+  @media (min-width: 801px) {
+    html body.sb-open #sidebar .usr { display: flex; align-items: center; gap: 4px; }
+    html body.sb-open #sidebar .usr .uc { flex: 1; min-width: 0; }
+    html body.sb-open #sidebar .usr #us { width: 36px; flex: none; padding: 8px; justify-content: center; }
+    html body.sb-open #sidebar #us > .cv { display: none; }
+  }
+}
+@media screen and (min-width: 801px) {
+  html body.sb-open #sidebar .usr { flex-direction: row; padding-inline: 4px; }
+  html body.sb-open #sidebar .usr #us { margin: 0; }
+}
+@media screen { html body.sb-open #sidebar .usr small { white-space: normal; line-height: 1.3; } }
