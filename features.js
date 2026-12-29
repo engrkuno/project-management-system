@@ -44,7 +44,7 @@
     (e) => {
       if (!themeBtn.contains(e.target) || !document.startViewTransition || calm()) return;
       e.stopPropagation();
-      const r = themeBtn.getBoundingClientRect();
+      const r = (themeBtn.offsetParent ? themeBtn : q1("#tbtheme")).getBoundingClientRect();
       root.style.setProperty("--vx", r.left + r.width / 2 + "px");
       root.style.setProperty("--vy", r.top + r.height / 2 + "px");
       document.startViewTransition(() => themeBtn.onclick());
@@ -73,6 +73,7 @@
       ["Go to", "Summary Report", "G then S", () => go("summary")],
       ["Go to", "Tasks", "", () => go("tasks")],
       ["Go to", "Calendar", "", () => go("cal")],
+      ["Go to", "Settings", "", () => go("settings")],
     ];
     if (!readOnly()) list.push(["Action", "New project", "N", () => q1("#newb").__o()]);
     list.push(
@@ -412,6 +413,7 @@
   );
 
   window.tfExportProjects = exportProjects;
+  window.tfSetAccent = setAccent;
 
   /* ---------- hook into render() ---------- */
   const draw = render;
