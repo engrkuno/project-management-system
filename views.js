@@ -189,6 +189,108 @@
 <section class="card"><h3>Due this day</h3>${sel.map((x) => `<div class="line" data-o="${x.p.id}">${av(x.t.asg)}<div><b>${esc(x.t.name)}</b><small>${esc(x.p.name)} · ${x.t.pct}%</small></div></div>`).join("") || '<p class="sub">Nothing due.</p>'}</section></div></div>`;
   }
 
+  /* ---------- Settings ---------- */
+  const SET_TABS = [
+    ["profile", "Profile", '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'],
+    ["team", "Team", '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M17 4.5a3.5 3.5 0 0 1 0 7M22 20a7 7 0 0 0-4-6.3"/>'],
+    ["notify", "Notifications", '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>'],
+    ["look", "Appearance", '<circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="10" r="1"/>'],
+    ["parts", "Components", '<circle cx="7" cy="17" r="3.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/><path d="M12 3l4 7H8z"/>'],
+  ];
+  let stab = "look";
+  const root = document.documentElement;
+  const theme = () => (root.dataset.theme === "dark" ? "dark" : "light");
+  const accent = () => root.dataset.accent || "yellow";
+  const SWATCH = { yellow: "#ffcf33", lilac: "#c4b5fd", mint: "#93dcc0", coral: "#ff9e7c", sky: "#99ccfd" };
+  const panel = (title, note, html) => `<section class="card"><h3>${title}</h3>${note ? `<p class="sub">${note}</p>` : ""}${html}</section>`;
+  const act = (k, label, cls = "") => `<button type="button" class="btn ${cls}" data-run="${k}">${label}</button>`;
+
+  const KINDS = [
+    ["od", "Overdue tasks", "Tasks past their end date."],
+    ["today", "Due today", "Tasks ending today."],
+    ["week", "Due in the next 7 days", "A look ahead at the coming week."],
+  ];
+  const prefs = () => {
+    try {
+      return Object.assign({ od: true, today: true, week: false }, JSON.parse(LS.get("tf_notify")));
+    } catch (e) {
+      return { od: true, today: true, week: false };
+    }
+  };
+  const alerts = () => {
+    const on = prefs();
+    return allTasks()
+      .filter((x) => x.t.pct < 100)
+      .filter((x) => {
+        const e = end(x.t);
+        return (on.od && e < TD) || (on.today && e === TD) || (on.week && e > TD && e <= addD(TD, 7));
+      })
+      .sort(byEnd);
+  };
+
+  const SETTINGS = {
+    profile() {
+      const a = (window.tfAccount && tfAccount()) || { name: "", email: "", role: "", avatar: "", demo: true };
+      return panel(
+        "Profile",
+        a.demo ? "You are in the demo. Sign in with your own account to edit a profile." : "Your name and photo as your team sees them.",
+        `<div class="me">${a.avatar}<div><b>${esc(a.name)}</b><small>${esc(a.email)}</small><span class="tag lilac">${esc(a.role)}</span></div></div>
+<div class="acts">${a.demo ? act("ex", "Export backup") + act("rs", "Reset demo data") + act("so", "Exit demo") : act("pf", "Edit profile", "p") + act("pw", "Change password") + act("tp", "Manage templates") + act("ex", "Export backup") + act("so", "Sign out")}</div>`,
+      );
+    },
+    team() {
+      const a = window.tfAccount && tfAccount(),
+        open = allTasks().filter((x) => x.t.pct < 100),
+        names = [...new Set(allTasks().map((x) => x.t.asg).filter(Boolean))].sort();
+      return panel(
+        "Team",
+        "People assigned to tasks in your projects.",
+        `${names
+          .map((n) => {
+            const mine = open.filter((x) => x.t.asg === n),
+              late = mine.filter((x) => end(x.t) < TD).length;
+            return `<div class="mate">${av(n)}<b>${esc(n)}</b><span>${plural(mine.length, "open task")}</span><span class="tag ${late ? "coral" : "mint"}">${late ? late + " overdue" : "On time"}</span></div>`;
+          })
+          .join("") || '<p class="sub">No one is assigned yet.</p>'}${a && !a.demo ? `<div class="acts">${act("tm", "Team & Access", "p")}</div>` : ""}`,
+      );
+    },
+    notify() {
+      const on = prefs();
+      return panel(
+        "Notifications",
+        "Choose what the bell at the top lists. These appear inside Taskflow only, and are saved in this browser.",
+        KINDS.map(([k, l, d]) => `<label class="opt"><span><b>${l}</b><small>${d}</small></span><input type="checkbox" role="switch" data-nt="${k}"${on[k] ? " checked" : ""}></label>`).join(""),
+      );
+    },
+    look() {
+      return (
+        panel(
+          "Theme",
+          "Your choice is remembered in this browser.",
+          `<div class="thms">${[["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button type="button" class="thm" data-th="${k}" aria-pressed="${theme() === k}"><span class="mini ${k}"><i></i><i></i></span><b>${l}</b></button>`).join("")}</div>`,
+        ) +
+        panel(
+          "Accent color",
+          "Applied instantly across the whole interface.",
+          `<div class="sws">${Object.entries(SWATCH).map(([k, c]) => `<button type="button" class="sw" data-ac="${k}" aria-pressed="${accent() === k}" aria-label="${k} accent" style="background:${c}"></button>`).join("")}</div>`,
+        )
+      );
+    },
+    parts() {
+      const colors = [["Accent", "--accent"], ["Ink", "--ink"], ["Lilac", "#c4b5fd"], ["Mint", "#93dcc0"], ["Coral", "#ff9e7c"], ["Sky", "#99ccfd"], ["Background", "--bg"], ["Surface 2", "--soft"]];
+      const types = [["Display 32", "d1", "Projects &amp; tasks"], ["Heading 22", "d2", "Quarterly pipeline review"], ["Heading 17", "d3", "Active projects"], ["Body 14", "", "Inter for interface text, tables and forms."], ["Caption 12", "d5", "Last updated 2 hours ago"], ["Marker", "", 'Highlight <mark>a key word</mark>']];
+      return `<div class="parts">${panel("Colors", "", `<div class="clr">${colors.map(([n, v]) => `<div><i style="background:${v[0] === "#" ? v : `var(${v})`}"></i><b>${n}</b><code>${v}</code></div>`).join("")}</div>`)}
+${panel("Typography", "", types.map(([n, c, s]) => `<div class="typ"><small>${n}</small><span class="${c}">${s}</span></div>`).join(""))}
+${panel("Buttons", "", `<div class="acts"><button type="button" class="btn p">+ Primary</button><button type="button" class="btn dk">Dark</button><button type="button" class="btn">Default</button><button type="button" class="btn ghost">Ghost</button><button type="button" class="btn danger">Danger</button><button type="button" class="btn" disabled>Disabled</button></div>`)}
+${panel("Tags &amp; avatars", "", `<div class="acts"><span class="tag yellow">Yellow</span><span class="tag lilac">Lilac</span><span class="tag mint">Mint</span><span class="tag coral">Coral</span><span class="tag sky">Sky</span><span class="tag ink">Ink</span><span class="tag">Neutral</span><span class="tag mint">● With dot</span></div><div class="acts">${avs(["Maria Santos", "Ben Cruz", "Lea Tan", "Joel Reyes", "Ana Lim", "Paolo Go"], 5)}</div>`)}
+${panel("Form controls", "", `<div class="forms"><label>Text input<input placeholder="Placeholder"></label><label>Search<input type="search" placeholder="Search..."></label><label>Select<select><option>Option one</option><option>Option two</option></select></label><label>Date<input type="date"></label></div>`)}
+${panel("Tabs &amp; progress", "", `<div class="seg2 demo">${["Day", "Week", "Month"].map((l, i) => `<button type="button" aria-pressed="${i === 1}">${l}</button>`).join("")}</div>${[72, 48, 30].map((v, i) => bar(v, ["var(--accent)", "#c4b5fd", "var(--tx)"][i])).join("")}`)}</div>`;
+    },
+  };
+  function settingsPage() {
+    return `<div class="set"><nav class="setnav" aria-label="Settings sections">${SET_TABS.map(([k, l, i]) => `<button type="button" data-st="${k}"${stab === k ? ' aria-current="page"' : ""}>${svg(i)}${l}</button>`).join("")}</nav><div class="setbody">${SETTINGS[stab]()}</div></div>`;
+  }
+
   /* ---------- frame: page heading, top bar, sidebar entries ---------- */
   const head = document.createElement("header");
   head.className = "pagehead";
@@ -221,6 +323,35 @@
     "afterend",
     link("tasks", "Tasks", '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12l3 3 5-6"/>') + link("cal", "Calendar", IC.ca),
   );
+  /* bell: a short list of what is due, chosen under Settings → Notifications */
+  round("tbbell", "Notifications", `${svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>')}<i hidden></i>`, (e) => {
+    const old = q1(".npop");
+    if (old) return old.remove();
+    const list = alerts(),
+      pop = document.createElement("div");
+    pop.className = "npop";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Notifications");
+    pop.innerHTML = `<div class="ch"><h3>Notifications</h3><button type="button" class="lnk" data-st="notify" data-nav="settings">Settings</button></div>${list.slice(0, 8).map(taskLine).join("") || '<p class="sub">Nothing to show.</p>'}${list.length > 8 ? `<p class="sub">and ${list.length - 8} more</p>` : ""}`;
+    body.append(pop);
+  });
+  top.insertBefore(q1("#tbbell"), q1("#tbme"));
+  const shut = () => {
+    const p = q1(".npop");
+    if (p) p.remove();
+  };
+  document.addEventListener("click", (e) => {
+    if (e.target.closest && !e.target.closest("#tbbell") && (!e.target.closest(".npop") || e.target.closest("[data-o],[data-nav]"))) shut();
+  });
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") shut();
+  });
+
+  q1("#sidebar .nl.nlh").insertAdjacentHTML(
+    "beforebegin",
+    '<div class="nl">Account</div>' + link("settings", "Settings", '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9L7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>'),
+  );
+
   /* labelled sidebar unless the person has collapsed it */
   if (LS.get("tf_side") === null) {
     LS.set("tf_side", "2");
@@ -246,7 +377,7 @@
     folded = fold;
   }
 
-  const PAGES = { tasks: [tasksPage, "Tasks", "Drag cards between columns to update their status."], cal: [calendarPage, "Calendar", "Task due dates across all your projects."] };
+  const PAGES = { settings: [settingsPage, "Settings", "Manage your profile, your team and how Taskflow looks."], tasks: [tasksPage, "Tasks", "Drag cards between columns to update their status."], cal: [calendarPage, "Calendar", "Task due dates across all your projects."] };
   const draw = render,
     dashboard = dash;
   let last = "";
@@ -294,6 +425,7 @@
       .slice(0, 2)
       .join("")
       .toUpperCase();
+    q1("#tbbell i").hidden = body.classList.contains("locked") || !alerts().length;
     filterCards();
   };
 
@@ -330,6 +462,39 @@
     keep(() => {});
     const again = [...document.querySelectorAll(`#app button`)].find((x) => JSON.stringify(x.dataset) === JSON.stringify(d));
     if (again) again.focus({ preventScroll: true });
+  });
+  /* settings controls; capture phase so the bell's "Settings" link picks its tab before the page draws */
+  document.addEventListener(
+    "click",
+    (e) => {
+      const b = e.target.closest && e.target.closest("[data-st],[data-th],[data-ac],[data-run]");
+      if (!b) return;
+      const d = b.dataset;
+      if (d.st) {
+        stab = d.st;
+        if (d.nav) return;
+        keep(() => {});
+        const tab = q1(`#app [data-st="${d.st}"]`);
+        if (tab) tab.focus({ preventScroll: true });
+      } else if (d.th) {
+        if (d.th !== theme()) q1("#theme").click();
+      } else if (d.ac) tfSetAccent(d.ac);
+      else {
+        e.stopPropagation();
+        tfRun(d.run);
+      }
+    },
+    true,
+  );
+  new MutationObserver(() => {
+    document.querySelectorAll("[data-th]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.th === theme()));
+    document.querySelectorAll("[data-ac]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.ac === accent()));
+  }).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-accent"] });
+  document.addEventListener("change", (e) => {
+    const k = e.target.dataset && e.target.dataset.nt;
+    if (!k) return;
+    LS.set("tf_notify", JSON.stringify({ ...prefs(), [k]: e.target.checked }));
+    q1("#tbbell i").hidden = !alerts().length;
   });
   document.addEventListener("input", (e) => {
     if (e.target.id !== "gq") return;
