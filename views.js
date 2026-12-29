@@ -25,7 +25,7 @@
   const people = (p) => [...new Set(p.tasks.map((t) => t.asg).filter(Boolean))];
   const bar = (v, c) => `<span class="meter"><i style="width:${v}%${c ? ";background:" + c : ""}"></i></span>`;
   const empty = () =>
-    `<div class="card hero"><h3>Welcome to Taskflow</h3><p class="sub">You have no projects yet. Create one to track phases, tasks and progress.</p>${readOnly() ? "" : '<button class="btn p" id="newb2">+ Create Your First Project</button>'}</div>`;
+    `<div class="card hero"><h3>Welcome to Centra</h3><p class="sub">You have no projects yet. Create one to track phases, tasks and progress.</p>${readOnly() ? "" : '<button class="btn p" id="newb2">+ Create Your First Project</button>'}</div>`;
 
   /* ---------- geometric artwork ---------- */
   const shapes = `<svg class="geo" viewBox="0 0 240 240" aria-hidden="true">
@@ -242,8 +242,8 @@
       const a = window.tfAccount && tfAccount(),
         open = allTasks().filter((x) => x.t.pct < 100),
         names = [...new Set(allTasks().map((x) => x.t.asg).filter(Boolean))].sort();
-      return panel(
-        "Team",
+      return (a && !a.demo ? '<section class="card" id="access"></section>' : "") + panel(
+        "Workload",
         "People assigned to tasks in your projects.",
         `${names
           .map((n) => {
@@ -251,14 +251,14 @@
               late = mine.filter((x) => end(x.t) < TD).length;
             return `<div class="mate">${av(n)}<b>${esc(n)}</b><span>${plural(mine.length, "open task")}</span><span class="tag ${late ? "coral" : "mint"}">${late ? late + " overdue" : "On time"}</span></div>`;
           })
-          .join("") || '<p class="sub">No one is assigned yet.</p>'}${a && !a.demo ? `<div class="acts">${act("tm", "Team & Access", "p")}</div>` : ""}`,
+          .join("") || '<p class="sub">No one is assigned yet.</p>'}`,
       );
     },
     notify() {
       const on = prefs();
       return panel(
         "Notifications",
-        "Choose what the bell at the top lists. These appear inside Taskflow only, and are saved in this browser.",
+        "Choose what the bell at the top lists. These appear inside Centra only, and are saved in this browser.",
         KINDS.map(([k, l, d]) => `<label class="opt"><span><b>${l}</b><small>${d}</small></span><input type="checkbox" role="switch" data-nt="${k}"${on[k] ? " checked" : ""}></label>`).join(""),
       );
     },
@@ -287,6 +287,19 @@ ${panel("Form controls", "", `<div class="forms"><label>Text input<input placeho
 ${panel("Tabs &amp; progress", "", `<div class="seg2 demo">${["Day", "Week", "Month"].map((l, i) => `<button type="button" aria-pressed="${i === 1}">${l}</button>`).join("")}</div>${[72, 48, 30].map((v, i) => bar(v, ["var(--accent)", "#c4b5fd", "var(--tx)"][i])).join("")}`)}</div>`;
     },
   };
+  /* Team & Access is loaded once per visit, then moved back into the page after each redraw */
+  let access = null,
+    accessKey = "";
+  function mountAccess() {
+    const slot = q1("#access");
+    if (!slot) return;
+    const a = tfAccount(),
+      key = a.email + a.role;
+    if (access && key === accessKey) return slot.replaceWith(access);
+    access = slot;
+    accessKey = key;
+    tfTeam(slot);
+  }
   function settingsPage() {
     return `<div class="set"><nav class="setnav" aria-label="Settings sections">${SET_TABS.map(([k, l, i]) => `<button type="button" data-st="${k}"${stab === k ? ' aria-current="page"' : ""}>${svg(i)}${l}</button>`).join("")}</nav><div class="setbody">${SETTINGS[stab]()}</div></div>`;
   }
@@ -310,13 +323,8 @@ ${panel("Tabs &amp; progress", "", `<div class="seg2 demo">${["Day", "Week", "Mo
       top.append(b);
     };
   round("tbtheme", "Toggle theme", q1("#theme svg").outerHTML, () => q1("#theme").click());
-  round("tbme", "Account menu", "<b></b>", (e) => {
-    e.stopPropagation();
-    const u = q1("#us");
-    if (!u) return;
-    if (innerWidth <= 800) q1("#menu").click();
-    u.click();
-  });
+  round("tbme", "Your profile", "<b></b>", null);
+  Object.assign(q1("#tbme").dataset, { nav: "settings", st: "profile" });
   const link = (nav, label, icon) =>
     `<a data-nav="${nav}" tabindex="0" role="button">${`<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`}<span>${label}</span></a>`;
   q1('#sidebar a[data-nav="proj"]').insertAdjacentHTML(
@@ -377,7 +385,7 @@ ${panel("Tabs &amp; progress", "", `<div class="seg2 demo">${["Day", "Week", "Mo
     folded = fold;
   }
 
-  const PAGES = { settings: [settingsPage, "Settings", "Manage your profile, your team and how Taskflow looks."], tasks: [tasksPage, "Tasks", "Drag cards between columns to update their status."], cal: [calendarPage, "Calendar", "Task due dates across all your projects."] };
+  const PAGES = { settings: [settingsPage, "Settings", "Manage your profile, your team and how Centra looks."], tasks: [tasksPage, "Tasks", "Drag cards between columns to update their status."], cal: [calendarPage, "Calendar", "Task due dates across all your projects."] };
   const draw = render,
     dashboard = dash;
   let last = "";
@@ -395,9 +403,13 @@ ${panel("Tabs &amp; progress", "", `<div class="seg2 demo">${["Day", "Week", "Mo
         dash = dashboard;
         S.view = view;
       }
+      if (view === "settings") mountAccess();
       const apr = q1("#app > .apr");
       if (apr) apr.remove();
-    } else draw();
+    } else {
+      access = null;
+      draw();
+    }
     body.dataset.view = S.view;
     if (view !== last) {
       const a = q1("#app");
@@ -472,6 +484,7 @@ ${panel("Tabs &amp; progress", "", `<div class="seg2 demo">${["Day", "Week", "Mo
       const d = b.dataset;
       if (d.st) {
         stab = d.st;
+        access = null;
         if (d.nav) return;
         keep(() => {});
         const tab = q1(`#app [data-st="${d.st}"]`);
