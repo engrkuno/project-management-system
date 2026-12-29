@@ -393,7 +393,7 @@ const prow = () =>
     )
     .join("") ||
   `<tr><td colspan="10" class="emp">No projects found. Create one with “New Project”.</td></tr>`;
-const plist = () =>
+let plist = () =>
   `<div class="tool"><input id="q" placeholder="Search projects, clients, owners…" value="${esc(S.q)}"><select id="fs"><option value="">All Statuses</option>${opts(STATUS, S.fs)}</select></div><div class="gw"><table class="lt"><thead><tr><th>Project</th><th>Client</th><th>Owner</th><th>Progress</th><th>Current Phase</th><th>Priority</th><th>Status</th><th>Due</th><th>Remarks</th><th></th></tr></thead><tbody id="pl">${prow()}</tbody></table></div>`;
 
 /* ---------- 5.3 Overview tab ---------- */
