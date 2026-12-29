@@ -294,7 +294,7 @@ const when = (e) => {
 };
 function dash() {
   if (!S.projects.length)
-    return `<div class="card hero"><h3>Welcome to Taskflow</h3><p class="sub">You have no projects yet. Create one to track phases, tasks and progress on a Gantt chart.</p><button class="btn p" id="newb2">+ Create Your First Project</button></div>`;
+    return `<div class="card hero"><h3>Welcome to Centra</h3><p class="sub">You have no projects yet. Create one to track phases, tasks and progress on a Gantt chart.</p><button class="btn p" id="newb2">+ Create Your First Project</button></div>`;
   /* Layout: header → KPIs → [Today's Focus | Task Progress] → [Project Health | Progress Tracker | Upcoming Deadlines].
      Detailed tables and charts live in the Summary Report. */
   const ps = S.projects,
