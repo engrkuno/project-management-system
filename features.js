@@ -24,9 +24,9 @@
     '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
 
   /* ---------- 1. Accent colour and theme ---------- */
-  const ACCENTS = [["blue", "Blue"], ["violet", "Violet"], ["teal", "Teal"], ["rose", "Rose"]];
+  const ACCENTS = [["yellow", "Yellow"], ["lilac", "Lilac"], ["mint", "Mint"], ["coral", "Coral"], ["sky", "Sky"]];
   const setAccent = (a) => {
-    root.dataset.accent = ACCENTS.some((x) => x[0] === a) ? a : "blue";
+    root.dataset.accent = ACCENTS.some((x) => x[0] === a) ? a : "yellow";
     LS.set("tf_accent", root.dataset.accent);
   };
   setAccent(LS.get("tf_accent"));
@@ -71,6 +71,8 @@
       ["Go to", "Dashboard", "G then D", () => go("dash")],
       ["Go to", "Projects", "G then P", () => go("proj")],
       ["Go to", "Summary Report", "G then S", () => go("summary")],
+      ["Go to", "Tasks", "", () => go("tasks")],
+      ["Go to", "Calendar", "", () => go("cal")],
     ];
     if (!readOnly()) list.push(["Action", "New project", "N", () => q1("#newb").__o()]);
     list.push(
@@ -408,6 +410,8 @@
     },
     true,
   );
+
+  window.tfExportProjects = exportProjects;
 
   /* ---------- hook into render() ---------- */
   const draw = render;
